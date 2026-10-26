@@ -245,7 +245,7 @@ func initRepo(ctx context.Context, args []string, loginUnsent *bool) error {
 			fmt.Print("\n" + config.ConventionsGuideFor(guidePath))
 			if unobserved != "" {
 				then := "Export the login credentials and re-run init to have it written."
-				if loaded.Target.HostRefusal() != nil {
+				if refusal := loaded.Target.HostRefusal(); refusal != nil && unobserved == refusal.Error() {
 					then = "Re-run init once the host is allowed to have it written."
 				}
 				fmt.Printf("init did not read envelope_ok itself: %s. %s\n", unobserved, then)

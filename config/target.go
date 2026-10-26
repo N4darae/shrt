@@ -28,7 +28,7 @@ func SameTarget(a, b string) bool {
 func (t Target) HostRefusal() error {
 	hosts := map[string]string{}
 	if u, err := url.Parse(strings.TrimSpace(t.BaseURL)); err == nil && u.Hostname() != "" {
-		hosts["target.base_url"] = u.Hostname()
+		hosts["target.base_url"] = normalHost(u.Hostname())
 	}
 	if h := bareHost(t.HostOverride); h != "" {
 		hosts["target.host_override"] = h
@@ -47,7 +47,7 @@ func (t Target) HostRefusal() error {
 
 func (t Target) allows(host string) bool {
 	for _, allowed := range t.AllowHosts {
-		if strings.EqualFold(bareHost(allowed), host) {
+		if sameHost(bareHost(allowed), host) {
 			return true
 		}
 	}
@@ -56,17 +56,34 @@ func (t Target) allows(host string) bool {
 
 func bareHost(s string) string {
 	s = strings.TrimSpace(s)
-	if h, _, err := net.SplitHostPort(s); err == nil {
-		return h
+	if strings.Contains(s, "://") {
+		if u, err := url.Parse(s); err == nil {
+			return normalHost(u.Hostname())
+		}
 	}
-	return strings.Trim(s, "[]")
+	if h, _, err := net.SplitHostPort(s); err == nil {
+		return normalHost(h)
+	}
+	return normalHost(strings.Trim(s, "[]"))
+}
+
+func normalHost(host string) string {
+	return strings.ToLower(strings.TrimSuffix(host, "."))
+}
+
+func sameHost(a, b string) bool {
+	if a == b {
+		return true
+	}
+	x, y := net.ParseIP(a), net.ParseIP(b)
+	return x != nil && y != nil && x.Equal(y)
 }
 
 func loopbackHost(host string) bool {
-	host = strings.ToLower(strings.TrimSuffix(host, "."))
-	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+	if host == "localhost" {
 		return true
 	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
+	addr, _, _ := strings.Cut(host, "%")
+	ip := net.ParseIP(addr)
+	return ip != nil && (ip.IsLoopback() || ip.IsUnspecified())
 }

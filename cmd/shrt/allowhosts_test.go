@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 )
@@ -35,13 +36,21 @@ auth:
     body: {username: "${env.API_USER}", password: "${env.API_PASSWORD}"}
     token_path: access_token
 `)
-	t.Setenv("API_USER", "u")
-	t.Setenv("API_PASSWORD", "p")
-	out := captureStdout(t, func() {
-		_ = runInit(context.Background(), []string{"-build=false", "-agents=false", "-force-config", "-base-url", "http://api.example.test"})
-	})
-	if !strings.Contains(out, "allow_hosts") || strings.Contains(out, "Export the login credentials") {
-		t.Fatalf("want the host refusal and no credentials advice:\n%s", out)
+	for _, exported := range []bool{true, false} {
+		if exported {
+			t.Setenv("API_USER", "u")
+			t.Setenv("API_PASSWORD", "p")
+		} else {
+			os.Unsetenv("API_USER")
+			os.Unsetenv("API_PASSWORD")
+		}
+		var err error
+		out := captureStdout(t, func() {
+			err = runInit(context.Background(), []string{"-build=false", "-agents=false", "-force-config", "-base-url", "http://api.example.test"})
+		})
+		if err != nil || !strings.Contains(out, "allow_hosts") || strings.Contains(out, "Export the login credentials") {
+			t.Fatalf("credentials exported %v: want the host refusal first and no credentials advice, got %v:\n%s", exported, err, out)
+		}
 	}
 }
 

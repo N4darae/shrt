@@ -100,6 +100,9 @@ func observeEnvelopeOK(ctx context.Context, cfg *config.Config, cat *catalog.Cat
 	if !catalog.HasPath(catalog.DescribeMessage(m.Output()).Fields, chain.SplitPath(path)) {
 		return nil, fmt.Errorf("the login answer does not carry %s", path)
 	}
+	if err := cfg.Target.HostRefusal(); err != nil {
+		return nil, err
+	}
 	resolved, err := chain.ResolveAuthBody(cfg.Auth.Body)
 	if err != nil {
 		return nil, fmt.Errorf("the login was not sent: %v", err)

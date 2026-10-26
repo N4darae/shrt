@@ -145,8 +145,8 @@ against each new release.
 ## Keeping it away from production
 
 Chains create records and send deliberately bad requests, so pointing one at production would
-write test data there. shrt only sends to this machine (`localhost`, `127.0.0.1`, `::1`) unless
-the host is listed in the config:
+write test data there. shrt only sends to this machine (`localhost`, a `127.x.x.x` or `::1`
+address, or `0.0.0.0`) unless the host is listed in the config:
 
 ```yaml
 target:
@@ -157,7 +157,8 @@ target:
 With a host missing from that list, `run`, `verify`, `gate`, `chain slice -verify`, `chain pin` and
 `init`'s login all refuse before the first call and print the line to add. `run -dry-run` still works, because it sends nothing. The same
 check applies to `target.host_override`. shrt cannot tell staging from production by itself, so list
-only backends whose data you are willing to have changed.
+only backends whose data you are willing to have changed. It also cannot see through a local port
+that forwards somewhere else: an SSH tunnel to production on `127.0.0.1` passes the check.
 
 ## Using it with an agent
 

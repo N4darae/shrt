@@ -140,7 +140,7 @@ var notes = map[string]string{
 	"Target.headers":       "Headers added to every request. Never the auth header when `auth` is declared.",
 	"Target.timeout":       "Per-request timeout, e.g. `30s`. Default 30s. A call with no answer in time was still sent.",
 	"Target.build_header":  "A response header carrying the server's build (`X-Server-Version`), stamped into each run record as `build`. `run -build <label>` overrides it.",
-	"Target.allow_hosts":   "Hosts other than this machine that shrt may send to, e.g. `[staging.example.com]`. `base_url` and `host_override` must each be loopback (`localhost`, `127.0.0.1`, `::1`) or listed here, or every sending command refuses before the first call. List only a test backend that may take writes.",
+	"Target.allow_hosts":   "Hosts other than this machine that shrt may send to, e.g. `[staging.example.com]`; a port or scheme in an entry is ignored. `base_url` and `host_override` must each be this machine (`localhost`, a `127.x.x.x` or `::1` address, or `0.0.0.0`) or listed here, or every sending command refuses before the first call, exit 1. List only a test backend that may take writes; a loopback port that tunnels to production passes the check.",
 
 	"Auth.call":           "The login rpc.",
 	"Auth.body":           "Its request body. `${env.X}` for credentials, never a literal; only `${env.*}`, `${uuid}` and clock forms resolve here.",
