@@ -39,7 +39,8 @@ next: shrt contract plan PayInvoice -write
 - **The same rpc twice** (a read before and after a write) needs one alias per instance
   (`aliases: {before: {note: ...}, after: {note: ...}}`), then
   `shrt contract plan GetAccount@before PayInvoice GetAccount@after -write`. Unordered targets
-  keep the order you name them in.
+  keep the order you name them in. A write whose `effects:` move a number already gets both reads
+  from `shrt contract plan PayInvoice`; compose them by hand for anything else the read shows.
 
 ## 2. Compose a chain — no contract yet
 
@@ -160,8 +161,9 @@ not delete a probe that fails, pin a real defect with `kept_red`, §9):
 - with auth configured: each target without a token and with `auth: invalid`; a role-gated rpc
   as each profile not holding the role; an rpc every role may call, repeated as each profile and
   compared;
-- the exact number a write moves on a record it names, on the write and on the read after it, and
-  a total over lines, with one line past 2^32, when `effects:` states them (§7);
+- the exact number a target write moves on a record it names, on the write and on a read after it,
+  with a read of the record right before it so a read that answers from a stale copy fails, and a
+  total over lines, with one line past 2^32, when `effects:` states them (§7);
 - numbers of different magnitudes, a large value, minimum and maximum boundaries a note or `when:`
   states, long and multi-byte text;
 - a batch with a refused middle item; an idempotency key replayed with the same and with another

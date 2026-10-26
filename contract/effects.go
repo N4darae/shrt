@@ -498,6 +498,7 @@ type effectModel struct {
 	pending *chain.Step
 	waiting []string
 	unread  map[string][]string
+	moving  map[string][]string
 	at      *chain.Step
 	below   map[string]string
 	met     map[[2]string]bool
@@ -592,8 +593,9 @@ func (p *Plan) assertEffects(lib *Library) {
 	if len(r.increase) == 0 && len(r.total) == 0 {
 		return
 	}
-	if _, _, unread := p.effectPass(lib, r, false); len(unread) > 0 {
-		p.readAfterMoves(lib, unread)
+	if _, _, md := p.effectPass(lib, r, false); len(md.unread) > 0 || len(md.moving) > 0 {
+		p.readAfterMoves(lib, md.unread)
+		p.readBeforeMoves(lib, md.moving)
 	}
 	asserted, silent, _ := p.effectPass(lib, r, true)
 	p.noteEffects(r, asserted, silent)
@@ -629,52 +631,97 @@ func (p *Plan) readAfterMoves(lib *Library, unread map[string][]string) {
 		at := st.ID
 		reserved := map[string]bool{}
 		for _, e := range unread[st.ID] {
-			prod := p.stepByID(e)
-			s := r.byEntity[canonicalCall(p.cat, prod.Call)]
-			if s == nil {
-				continue
-			}
-			en, ok := p.readerFor(lib, prod, s.idPath)
+			read, base, ok := p.movedRead(lib, r, e)
 			if !ok {
 				continue
 			}
-			base := defaultID(en.reader.Name)
-			if pm, err := p.cat.Lookup(prod.Call); err == nil {
-				suffix, _, _ := strings.Cut(strings.TrimPrefix(prod.ID, defaultID(pm.Name)), "_for_")
-				if isIndexSuffix(suffix) {
-					base += suffix
-				}
-			}
-			body := catalog.ScaffoldWith(en.reader.Input(), catalog.ScaffoldOptions{})
-			setBodyPath(body, en.field, "${"+prod.ID+"."+en.idPath+"}")
-			read := &chain.Step{
-				ID:          p.freeProbeID(base+"_after_"+st.ID, reserved),
-				Description: fmt.Sprintf("the %s after %s: %s is what the contract says %s leaves it at.", en.carrier, st.ID, s.moved, shortRPC(st.Call)),
-				Call:        en.reader.FullName,
-				Auth:        en.contract.Auth,
-				Body:        body,
-				Expect:      SuccessExpectation(en.reader),
-			}
-			leaf := leafName(en.idPath)
-			for _, sf := range carrierFields(en.reader, en.carrier) {
-				if sf.Name == leaf {
-					read.Expect = append(read.Expect, chain.Expectation{Path: en.carrier + "." + leaf, Equals: "${" + prod.ID + "." + en.idPath + "}"})
-				}
-			}
-			if r.increase[canonicalCall(p.cat, st.Call)] != nil {
-				before := copyStep(read, p.freeProbeID(base+"_before_"+st.ID, reserved))
-				before.Description = fmt.Sprintf("the %s as it stands before %s, read first so a read that answers from what it saw before the write fails %s.", en.carrier, st.ID, read.ID)
-				p.insertBefore(st.ID, before)
-			}
+			read.ID = p.freeProbeID(base+"_after_"+st.ID, reserved)
+			read.Description = fmt.Sprintf("the %s after %s: %s is what the contract says %s leaves it at.", read.Description, st.ID,
+				r.byEntity[canonicalCall(p.cat, p.stepByID(e).Call)].moved, shortRPC(st.Call))
 			p.insertAfter(at, read)
 			at = read.ID
 		}
 	}
 }
 
-func (p *Plan) effectPass(lib *Library, r *effectRules, apply bool) (map[string][]string, map[string]string, map[string][]string) {
+func (p *Plan) readBeforeMoves(lib *Library, moving map[string][]string) {
+	r := p.effectRules(lib)
+	for _, st := range append([]*chain.Step{}, p.Chain.Steps...) {
+		reserved := map[string]bool{}
+		for _, e := range moving[st.ID] {
+			read, base, ok := p.movedRead(lib, r, e)
+			if !ok || p.readSinceMoved(st, e, read.Call) {
+				continue
+			}
+			read.ID = p.freeProbeID(base+"_before_"+st.ID, reserved)
+			read.Description = fmt.Sprintf("the %s as it stands before %s, read first so a read that answers from what it saw before the write fails the read after it.",
+				read.Description, st.ID)
+			p.insertBefore(st.ID, read)
+		}
+	}
+}
+
+func (p *Plan) readSinceMoved(st *chain.Step, e, reader string) bool {
+	at := stepIndex(p.Chain.Steps, st.ID)
+	for i := at - 1; i >= 0; i-- {
+		prev := p.Chain.Steps[i]
+		if prev.ID == e {
+			return false
+		}
+		if !containsString(referencedSteps(prev.Body), e) {
+			continue
+		}
+		if canonicalCall(p.cat, prev.Call) == canonicalCall(p.cat, reader) {
+			return true
+		}
+		if !chain.IsReadOnlyCall(canonicalCall(p.cat, prev.Call)) {
+			return false
+		}
+	}
+	return false
+}
+
+func (p *Plan) movedRead(lib *Library, r *effectRules, e string) (*chain.Step, string, bool) {
+	prod := p.stepByID(e)
+	if prod == nil {
+		return nil, "", false
+	}
+	s := r.byEntity[canonicalCall(p.cat, prod.Call)]
+	if s == nil {
+		return nil, "", false
+	}
+	en, ok := p.readerFor(lib, prod, s.idPath)
+	if !ok {
+		return nil, "", false
+	}
+	base := defaultID(en.reader.Name)
+	if pm, err := p.cat.Lookup(prod.Call); err == nil {
+		suffix, _, _ := strings.Cut(strings.TrimPrefix(prod.ID, defaultID(pm.Name)), "_for_")
+		if isIndexSuffix(suffix) {
+			base += suffix
+		}
+	}
+	body := catalog.ScaffoldWith(en.reader.Input(), catalog.ScaffoldOptions{})
+	setBodyPath(body, en.field, "${"+prod.ID+"."+en.idPath+"}")
+	read := &chain.Step{
+		Description: en.carrier,
+		Call:        en.reader.FullName,
+		Auth:        en.contract.Auth,
+		Body:        body,
+		Expect:      SuccessExpectation(en.reader),
+	}
+	leaf := leafName(en.idPath)
+	for _, sf := range carrierFields(en.reader, en.carrier) {
+		if sf.Name == leaf {
+			read.Expect = append(read.Expect, chain.Expectation{Path: en.carrier + "." + leaf, Equals: "${" + prod.ID + "." + en.idPath + "}"})
+		}
+	}
+	return read, base, true
+}
+
+func (p *Plan) effectPass(lib *Library, r *effectRules, apply bool) (map[string][]string, map[string]string, *effectModel) {
 	md := &effectModel{level: map[string]int64{}, known: map[string]bool{}, stockOf: map[string]*stockRule{}, orders: map[string]*modelOrder{},
-		alias: map[string]string{}, dirty: map[string]bool{}, moves: map[string]int{}, apply: apply, unread: map[string][]string{}, below: map[string]string{}, met: p.met}
+		alias: map[string]string{}, dirty: map[string]bool{}, moves: map[string]int{}, apply: apply, unread: map[string][]string{}, moving: map[string][]string{}, below: map[string]string{}, met: p.met}
 	asserted := map[string][]string{}
 	silent := map[string]string{}
 	mark := func(kind, id string) {
@@ -725,6 +772,7 @@ func (p *Plan) effectPass(lib *Library, r *effectRules, apply bool) (map[string]
 					mark("increase", st.ID)
 				}
 				if out == outcomeSuccess && md.known[e] && p.isTargetStep(st.ID) {
+					md.movedBy(st, e)
 					md.pending, md.waiting = st, []string{e}
 				}
 			}
@@ -744,6 +792,12 @@ func (p *Plan) effectPass(lib *Library, r *effectRules, apply bool) (map[string]
 					md.met[[2]string{st.Call, b.list}] = true
 					mark("batch", st.ID)
 				}
+				if out == outcomeSuccess && md.known[e] && p.isTargetStep(st.ID) {
+					md.movedBy(st, e)
+				}
+			}
+			if moved := md.moving[st.ID]; len(moved) > 0 {
+				md.pending, md.waiting = st, append([]string{}, moved...)
 			}
 		}
 		if r.orders[rpc] {
@@ -761,6 +815,9 @@ func (p *Plan) effectPass(lib *Library, r *effectRules, apply bool) (map[string]
 				}
 				for _, l := range o.lines {
 					p.moveStock(md, l.entity, v.sign*l.qty, l.known && out == outcomeSuccess)
+					if out == outcomeSuccess && md.known[l.entity] && p.isTargetStep(st.ID) {
+						md.movedBy(st, l.entity)
+					}
 				}
 				for e := range o.before {
 					o.moves[e] = md.moves[e]
@@ -805,7 +862,7 @@ func (p *Plan) effectPass(lib *Library, r *effectRules, apply bool) (map[string]
 	if apply {
 		p.noteBelowZero(r, md)
 	}
-	return asserted, silent, md.unread
+	return asserted, silent, md
 }
 
 func (p *Plan) noteBelowZero(r *effectRules, md *effectModel) {
@@ -843,6 +900,12 @@ func (md *effectModel) watch(st *chain.Step, o *modelOrder) {
 		if md.dirty[l.entity] && !containsString(md.waiting, l.entity) {
 			md.waiting = append(md.waiting, l.entity)
 		}
+	}
+}
+
+func (md *effectModel) movedBy(st *chain.Step, e string) {
+	if !containsString(md.moving[st.ID], e) {
+		md.moving[st.ID] = append(md.moving[st.ID], e)
 	}
 }
 
