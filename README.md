@@ -154,8 +154,8 @@ target:
     allow_hosts: [staging.example.com]
 ```
 
-With a host missing from that list, `run`, `verify`, `gate` and `init`'s login all refuse before the
-first call and print the line to add. `run -dry-run` still works, because it sends nothing. The same
+With a host missing from that list, `run`, `verify`, `gate`, `chain slice -verify`, `chain pin` and
+`init`'s login all refuse before the first call and print the line to add. `run -dry-run` still works, because it sends nothing. The same
 check applies to `target.host_override`. shrt cannot tell staging from production by itself, so list
 only backends whose data you are willing to have changed.
 

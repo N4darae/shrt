@@ -63,6 +63,15 @@ func sliceChain(ctx context.Context, args []string, keptRed *sliceKeptRed) error
 	if len(rest) == 0 || len(rest) > 2 {
 		return errors.New(sliceUsage)
 	}
+	if *verify {
+		e, err := loadEnv(false)
+		if err != nil {
+			return err
+		}
+		if err := e.cfg.Target.HostRefusal(); err != nil {
+			return err
+		}
+	}
 	name := write.value
 	for _, v := range append([]string{name}, rest[1:]...) {
 		if strings.HasPrefix(v, "=") {

@@ -44,3 +44,21 @@ auth:
 		t.Fatalf("want the host refusal and no credentials advice:\n%s", out)
 	}
 }
+
+func TestSliceVerifyAndPinRefuseAHostNotAllowedWithExitOne(t *testing.T) {
+	chdirToFreshCLIWorkspace(t, "http://api.example.test")
+	for name, call := range map[string]func() error{
+		"chain slice -verify": func() error {
+			return sliceChain(context.Background(), []string{"cli-thing-flow", "-step", "create", "-verify", "-run", "latest"}, nil)
+		},
+		"chain pin": func() error { return chainPin(context.Background(), []string{"cli-thing-flow"}) },
+	} {
+		err := call()
+		if err == nil || !strings.Contains(err.Error(), "target.base_url names api.example.test") || strings.Contains(err.Error(), "...") {
+			t.Fatalf("%s: want the whole refusal before sending, got %v", name, err)
+		}
+		if code := exitCodeOf(err); code != 1 {
+			t.Fatalf("%s: a refusal is exit 1, not a run to repeat, got %d", name, code)
+		}
+	}
+}
