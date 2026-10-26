@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -172,6 +173,10 @@ func main() {
 	mux := http.NewServeMux()
 	mux.Handle(inventoryv1connect.NewAuthServiceHandler(s, auth))
 	mux.Handle(inventoryv1connect.NewItemServiceHandler(s, auth))
-	log.Printf("inventory release %d listening on http://%s", *release, *addr)
-	log.Fatal(http.ListenAndServe(*addr, mux))
+	listener, err := net.Listen("tcp", *addr)
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("inventory release %d listening on http://%s", *release, listener.Addr())
+	log.Fatal(http.Serve(listener, mux))
 }

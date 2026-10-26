@@ -16,7 +16,7 @@ first message.
 
 ## Install
 
-You need Go 1.26 or later, and [buf](https://buf.build/docs/installation) on your `PATH`: shrt
+You need Go 1.26.2 or later, and [buf](https://buf.build/docs/installation) on your `PATH`: shrt
 compiles the backend's `.proto` files with `buf build` to learn every rpc and message.
 
 ```bash
@@ -33,7 +33,8 @@ The demo runs shrt against `examples/inventory`, a small connect-go service with
 cache, and that is the regression the demo catches.
 
 Copy the example out of the checkout first. `shrt init` writes `.shrt/`, `.claude/` and a
-`.gitignore` into the directory it runs in.
+`.gitignore` into the directory it runs in, and `.shrt/config.yaml` is where everything it sets
+lives, the backend's address (`target.base_url`) included.
 
 ```bash
 git clone https://github.com/N4darae/shrt
@@ -44,11 +45,14 @@ cd /tmp/inventory-demo
 ### 1. Start release 1
 
 ```bash
-go build -o inventory . && ./inventory &
+go build -o inventory .
+./inventory & echo $! > inventory.pid
 ```
 
 It listens on `127.0.0.1:8080`, which is also where `shrt init` looks by default. If that port is
-taken, start it with `-addr 127.0.0.1:9090` and pass `-base-url http://127.0.0.1:9090` to `shrt init`.
+taken, the service exits with `address already in use`. Start it with `-addr 127.0.0.1:9090`
+instead, pass `-base-url http://127.0.0.1:9090` to `shrt init`, and give the same `-addr` again
+when you start release 2 in step 6.
 
 ### 2. Set up shrt
 
@@ -66,14 +70,20 @@ write .shrt/config.yaml auth: inventory.v1.AuthService/Login, GUESSED from the d
 write .shrt/config.yaml conventions: envelope_path status.code, envelope_ok OK (read from one Login answer)
 ```
 
+The descriptor is the compiled form of the protos, kept in `.shrt/descriptor.binpb`. The envelope
+is the field every response of this service uses to report success, here `status.code`, which is
+`OK` when a call worked.
+
 Credentials stay in the environment. The config refers to them as `${env.API_USER}` and
-`${env.API_PASSWORD}`, and passwords and tokens are redacted from every run record.
+`${env.API_PASSWORD}`, so export them again in any new terminal you run shrt from. Passwords and
+tokens are redacted from every run record.
 
 ### 3. Add the contract
 
 A contract says what each rpc should do: which fields it requires, where each value comes from, how
 it refuses, and what a write does to numbers. `shrt contract init -all` writes a skeleton full of
-TODOs, which you (or an agent) fill in from the service's code. The example ships a filled-in one:
+TODOs, which you (or an agent) fill in from the service's code. The example ships a filled-in one,
+and the `cp` below replaces the skeleton with it:
 
 ```bash
 shrt contract init -all
@@ -95,7 +105,7 @@ way and then probes it: the boundary values in the contract, a missing token and
 nobody created, a duplicate sku. Around the first `AddStock` call the planner reads the item once
 before and once after, and the read after asserts the stock the `effects` line works out.
 
-### 5. Run everything and approve the baseline
+### 5. Run everything and approve a baseline
 
 ```bash
 shrt gate
@@ -103,16 +113,21 @@ shrt confirm -all -note "release 1 of the inventory demo"
 shrt confirm -all -approve -by you@example.com
 ```
 
-`gate` sends every chain once, and all four pass. `confirm -all` proposes each passing run as a
-chain's safe spot and prints a table of what was run and which refusals each chain asserts. Only a
-person approves: an agent driving shrt is told to show that table and wait for a yes. Once approved,
-each response field becomes part of the baseline, including fields no assertion checks.
+`gate` sends every chain once, and all four pass. On this first run it also writes
+`.shrt/hollow-baseline`, the number of read steps that passed while the response carried nothing.
+Later gates fail when that count moves away from it, so every change to it shows up as an edit to
+the file.
+
+A safe spot is shrt's name for a chain's approved baseline run. `confirm -all` proposes each passing
+run as one and prints a table of what was run and which refusals each chain asserts. Only a person
+approves: an agent driving shrt is told to show that table and wait for a yes. Once approved, each
+response field becomes part of the baseline, including fields no assertion checks.
 
 ### 6. Ship a regression
 
 ```bash
-kill %1
-./inventory -release 2 &
+kill "$(cat inventory.pid)"
+./inventory -release 2 & echo $! > inventory.pid
 shrt gate
 ```
 
@@ -121,13 +136,17 @@ FAIL       inventory-addstock    regression: get_item_after_add_stock (ItemServi
 PASS       inventory-createitem
 PASS       inventory-getitem
 PASS       inventory-login
-...
+checking session lifetime of auth profile default: holding a fresh token 2.2s (-no-session-check skips this)
+session check: early token refusal was a restart (fresh token held 2.2s accepted)
+failures by suspect rpc:
+  ItemService/AddStock or the read ItemService/GetItem: 1 step(s) in 1 chain(s); e.g. inventory-addstock get_item_after_add_stock
 shrt gate: FAIL: 1 of 4 chain(s) failed; details: shrt verify <chain>, or shrt run <chain> -keep-going
 ```
 
-Restarting the service threw away the token shrt had cached. The gate notices the refusal and may
-hold a fresh token for up to 30 seconds to tell a restart from sessions that end too early; that is
-the pause you see. The gate exits 1, so in CI it fails the build.
+The restart threw away the token shrt had cached, so the backend refused it. Before blaming the
+backend for ending sessions too early, the gate holds a fresh token for a few seconds (30 at most)
+and checks it is still accepted; that is the pause you see. The gate exits 1, so in CI it fails the
+build.
 
 `shrt verify inventory-addstock` shows the evidence. `AddStock` answered 5, but the read after it
 still says 0, the stock the read before it saw:
@@ -136,11 +155,24 @@ still says 0, the stock the read before it saw:
 inventory-addstock: DRIFT (regression), 1 step(s) changed vs safe spot ...; first: get_item_after_add_stock (ItemService/GetItem) item.qty_on_hand want=5 got=0; unclear: write add_stock (ItemService/AddStock) or the read: answered qty_on_hand=5, but GetItem read 0
   add_stock sent {"id_item":"item-11","qty":"5"}
   [get_item_after_add_stock] changed    item.qty_on_hand want=5 got=0
+not counted: 50 (-masked lists them)
 ```
 
-Stop the service with `kill %1` when you are done. In a real repository you commit `.shrt/config.yaml`,
-the contracts, the chains and the safe spots, and run `.shrt/ci-gate.sh` (written by `init`) in CI
-against each new release.
+The last line counts the values kept out of the comparison, such as ids, tokens and names built from
+the run's own tag, which differ on every run by design. `shrt verify inventory-addstock -masked`
+lists them.
+
+When you are done, stop the service and remove the directory:
+
+```bash
+kill "$(cat inventory.pid)"
+cd .. && rm -rf /tmp/inventory-demo
+```
+
+In a real repository you commit `.shrt/config.yaml`, `.shrt/hollow-baseline`, the contracts, the
+chains and the safe spots, and run `.shrt/ci-gate.sh` (written by `init`) in CI against each new
+release. That script runs from the root of a git repository, so it does not work in the demo
+directory.
 
 ## Keeping it away from production
 
