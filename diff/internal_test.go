@@ -140,7 +140,7 @@ func TestLatencyOffFlagsNothing(t *testing.T) {
 	}
 }
 
-func pairItemsAllPairs(want, got []any, r *strings.Replacer) []int {
+func pairItemsAllPairs(want, got []any, r *renaming) []int {
 	type cand struct{ i, j, score int }
 	cands := []cand{}
 	for i := range want {
@@ -190,7 +190,7 @@ func randomItem(rng *rand.Rand) any {
 
 func TestPairItemsMatchesTheAllPairsGreedyPairing(t *testing.T) {
 	rng := rand.New(rand.NewSource(7))
-	renamer := strings.NewReplacer("id-1", "id-4", "id-2", "id-5")
+	names := renamer([][2]string{{"id-1", "id-4"}, {"id-2", "id-5"}})
 	for n := 0; n < 3000; n++ {
 		want, got := []any{}, []any{}
 		for range rng.Intn(7) {
@@ -199,7 +199,7 @@ func TestPairItemsMatchesTheAllPairsGreedyPairing(t *testing.T) {
 		for range rng.Intn(7) {
 			got = append(got, randomItem(rng))
 		}
-		r := renamer
+		r := names
 		if n%2 == 0 {
 			r = nil
 		}
@@ -230,7 +230,7 @@ func TestPairItemsOnALongListIsNotQuadraticInTime(t *testing.T) {
 	}
 }
 
-func likeness(want, got any, r *strings.Replacer) int {
+func likeness(want, got any, r *renaming) int {
 	switch w := want.(type) {
 	case map[string]any:
 		g, ok := got.(map[string]any)

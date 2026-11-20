@@ -348,3 +348,27 @@ func TestTimestampMaskingKeepsUnitAndWindow(t *testing.T) {
 		}
 	}
 }
+
+func TestARenamedIdIsNotReplacedInsideALongerNumber(t *testing.T) {
+	steps := func(id, field, value string) []*runner.StepRecord {
+		return []*runner.StepRecord{
+			{ID: "create", Call: "ThingService/Create", Status: runner.StatusPassed, Response: json.RawMessage(`{"id":"` + id + `"}`)},
+			{ID: "fetch", Call: "ThingService/Fetch", Status: runner.StatusPassed, Response: json.RawMessage(`{"id":"` + id + `","` + field + `":"` + value + `"}`)},
+		}
+	}
+	for _, tc := range []struct {
+		field, was, now string
+		changed         bool
+	}{
+		{"price", "10010", "10010", false},
+		{"balance", "100100", "100200", true},
+	} {
+		spot := &store.SafeSpot{Chain: "c", RunID: "spot", Steps: steps("1001", tc.field, tc.was)}
+		rec := &runner.Record{Chain: "c", RunID: "run", Status: runner.StatusPassed, Steps: steps("1002", tc.field, tc.now)}
+		rep := diff.CompareMasking(spot, rec, nil)
+		rep.SeparateInput(spot, rec, nil, diff.Fixtures{})
+		if changed := !rep.Clean(); changed != tc.changed {
+			t.Errorf("%s %s -> %s with id 1001 -> 1002: changed=%v, want %v\n%s", tc.field, tc.was, tc.now, changed, tc.changed, rep.Text())
+		}
+	}
+}

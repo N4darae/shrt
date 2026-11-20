@@ -40,7 +40,7 @@ func unorderedSet(lists ...[]string) map[string]bool {
 	return out
 }
 
-func reorderUnordered(want, got any, path string, declared map[string]bool, r *strings.Replacer, moves map[string][]int) any {
+func reorderUnordered(want, got any, path string, declared map[string]bool, r *renaming, moves map[string][]int) any {
 	switch w := want.(type) {
 	case map[string]any:
 		g, ok := got.(map[string]any)
@@ -81,7 +81,7 @@ func reorderUnordered(want, got any, path string, declared map[string]bool, r *s
 	return got
 }
 
-func reorderCandidates(want, got any, path string, declared map[string]bool, r *strings.Replacer, emit func(string)) {
+func reorderCandidates(want, got any, path string, declared map[string]bool, r *renaming, emit func(string)) {
 	switch w := want.(type) {
 	case map[string]any:
 		g, ok := got.(map[string]any)
@@ -115,7 +115,7 @@ func reorderCandidates(want, got any, path string, declared map[string]bool, r *
 	}
 }
 
-func pairItems(want, got []any, r *strings.Replacer) []int {
+func pairItems(want, got []any, r *renaming) []int {
 	scores := pairScores(want, got, r)
 	order := make([]int, len(want))
 	for i := range order {
@@ -246,7 +246,7 @@ func pairRemaining(order []int, used []bool) {
 	}
 }
 
-func pairScores(want, got []any, r *strings.Replacer) [][]pairCand {
+func pairScores(want, got []any, r *renaming) [][]pairCand {
 	index := map[string][]int{}
 	for j, g := range got {
 		flattenLeaves(g, "", func(path, key string, _ any) {

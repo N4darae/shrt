@@ -245,7 +245,7 @@ func repeatedKey(key string, lists ...[]any) bool {
 	return false
 }
 
-func occurrence(items []any, key string, i int, names *strings.Replacer) (string, int) {
+func occurrence(items []any, key string, i int, names *renaming) (string, int) {
 	v := keyOf(items[i], key, names)
 	n := 0
 	for _, it := range items[:i] {
@@ -256,7 +256,7 @@ func occurrence(items []any, key string, i int, names *strings.Replacer) (string
 	return v, n
 }
 
-func keyOf(item any, key string, names *strings.Replacer) string {
+func keyOf(item any, key string, names *renaming) string {
 	v := fmt.Sprint(item.(map[string]any)[key])
 	if names != nil {
 		v = names.Replace(v)

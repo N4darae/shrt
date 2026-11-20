@@ -209,7 +209,7 @@ func explainedSteps(order []*runner.StepRecord, changes []Change, inputAt map[st
 	return explained
 }
 
-func readValueChanged(spot *store.SafeSpot, rec *runner.Record, rn *strings.Replacer) func(step, path string) bool {
+func readValueChanged(spot *store.SafeSpot, rec *runner.Record, rn *renaming) func(step, path string) bool {
 	return func(step, path string) bool {
 		was := spotStep(spot, step)
 		now, okNow := rec.Step(step)
@@ -242,7 +242,7 @@ func spotStep(spot *store.SafeSpot, id string) *runner.StepRecord {
 	return nil
 }
 
-func sameRenamed(want, got any, rn *strings.Replacer) bool {
+func sameRenamed(want, got any, rn *renaming) bool {
 	switch w := want.(type) {
 	case map[string]any:
 		g, ok := got.(map[string]any)
@@ -276,7 +276,7 @@ func sameRenamed(want, got any, rn *strings.Replacer) bool {
 	return jsonKind(want) == jsonKind(got) && sameScalar(want, got)
 }
 
-func renameWants(changes []Change, rn *strings.Replacer) {
+func renameWants(changes []Change, rn *renaming) {
 	if rn == nil {
 		return
 	}

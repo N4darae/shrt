@@ -44,7 +44,7 @@ func idRenames(pairs []idPair) [][2]string {
 	return out
 }
 
-func renamer(pairs [][2]string) *strings.Replacer {
+func renamer(pairs [][2]string) *renaming {
 	seen := map[string]string{}
 	conflict := map[string]bool{}
 	for _, p := range pairs {
@@ -72,14 +72,44 @@ func renamer(pairs [][2]string) *strings.Replacer {
 		}
 		return olds[i] < olds[j]
 	})
-	args := make([]string, 0, 2*len(olds))
-	for _, o := range olds {
-		args = append(args, o, seen[o])
-	}
-	return strings.NewReplacer(args...)
+	return &renaming{olds: olds, to: seen}
 }
 
-func walkRenamedText(steps []comparedStep, r *strings.Replacer, visit func(step, path, want, got, renamed string)) {
+type renaming struct {
+	olds []string
+	to   map[string]string
+}
+
+func (r *renaming) Replace(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		if o := r.tokenAt(s, i); o != "" {
+			b.WriteString(r.to[o])
+			i += len(o)
+			continue
+		}
+		b.WriteByte(s[i])
+		i++
+	}
+	return b.String()
+}
+
+func (r *renaming) tokenAt(s string, i int) string {
+	for _, o := range r.olds {
+		end := i + len(o)
+		if strings.HasPrefix(s[i:], o) && (i == 0 || !wordByte(s[i-1]) || !wordByte(o[0])) &&
+			(end == len(s) || !wordByte(s[end]) || !wordByte(o[len(o)-1])) {
+			return o
+		}
+	}
+	return ""
+}
+
+func wordByte(c byte) bool {
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+func walkRenamedText(steps []comparedStep, r *renaming, visit func(step, path, want, got, renamed string)) {
 	if r == nil {
 		return
 	}
