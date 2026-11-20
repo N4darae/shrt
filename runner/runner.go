@@ -283,7 +283,7 @@ func learnMaskedInputs(redactor *pathmask.Masker, v any, path string, scope *cha
 		}
 		if public && readsOnlyInputs(t) {
 			if value, err := scope.ResolveValue(t); err == nil && redactor.MasksValue(path, value) {
-				redactor.AddWholeSecret(fmt.Sprint(value))
+				redactor.AddWholeSecret(secretText(value))
 			}
 		}
 	}
@@ -1665,8 +1665,15 @@ func learnSecret(redactor *pathmask.Masker, v any) {
 		redactor.AddSecret(t)
 	case nil, bool:
 	default:
-		redactor.AddSecret(fmt.Sprint(t))
+		redactor.AddSecret(secretText(t))
 	}
+}
+
+func secretText(v any) string {
+	if f, ok := v.(float64); ok {
+		return strconv.FormatFloat(f, 'f', -1, 64)
+	}
+	return fmt.Sprint(v)
 }
 
 func scrubStep(sr *StepRecord, redactor *pathmask.Masker) {

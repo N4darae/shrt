@@ -347,3 +347,17 @@ func TestALoginErrorDoesNotQuoteTheToken(t *testing.T) {
 		t.Fatalf("the login error names what is missing without quoting a hidden value: %s", rec.Steps[0].Error)
 	}
 }
+
+func TestAHiddenLargeNumberIsScrubbedWhenReused(t *testing.T) {
+	for _, n := range []string{"123456", "12345678", "1234567890123"} {
+		r := bareRunner(t, redactBackend(http.StatusOK, "", `{"error":{"code":"OK"},"id":"t-1","name":"widget","total":`+n+`}`), nil)
+		c := &chain.Chain{Name: "pin", Steps: []*chain.Step{
+			{ID: "create", Call: "ThingService/Create", Body: map[string]any{"name": "widget"}, Export: map[string]string{"pin_total": "total"}},
+			{ID: "fetch", Call: "ThingService/Fetch", Body: map[string]any{"id": "code ${exports.pin_total}"}},
+		}}
+		rec := run(t, r, normalized(t, c), runner.Options{Redact: append(config.DefaultRedact(), "**.total")})
+		if strings.Contains(recordText(t, rec), n) {
+			t.Errorf("total %s is hidden, so it is scrubbed where it is reused: %s", n, rec.Steps[1].Request)
+		}
+	}
+}
