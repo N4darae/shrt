@@ -55,7 +55,7 @@ func (e *NameMismatchError) Relative(to func(string) string) *NameMismatchError 
 
 func Claimants(dir, name string) []string {
 	out := []string{}
-	for _, p := range chainFiles(dir) {
+	for _, p := range Files(dir) {
 		if c, err := LoadFile(p); err == nil && c.Name == name {
 			out = append(out, p)
 		}
@@ -64,7 +64,7 @@ func Claimants(dir, name string) []string {
 	return out
 }
 
-func chainFiles(dir string) []string {
+func Files(dir string) []string {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil

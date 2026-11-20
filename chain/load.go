@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/N4darae/shrt/namecase"
@@ -24,6 +23,9 @@ func LoadFile(path string) (*Chain, error) {
 }
 
 func loadBytes(raw []byte, path string) (*Chain, error) {
+	if ext := filepath.Ext(path); ext != strings.ToLower(ext) && (strings.EqualFold(ext, ".yaml") || strings.EqualFold(ext, ".yml")) {
+		return nil, fmt.Errorf("%s: rename it to %s: shrt reads chain files ending in .yaml or .yml, lowercase", path, FileStem(path)+strings.ToLower(ext))
+	}
 	c := &Chain{}
 	if err := decodeStrict(raw, c); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
@@ -40,25 +42,14 @@ func loadBytes(raw []byte, path string) (*Chain, error) {
 }
 
 func LoadDirPartial(dir string) ([]*Chain, []error, error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
+	if _, err := os.ReadDir(dir); err != nil {
 		return nil, nil, err
 	}
-	names := []string{}
-	for _, e := range entries {
-		if e.IsDir() {
-			continue
-		}
-		ext := strings.ToLower(filepath.Ext(e.Name()))
-		if ext == ".yaml" || ext == ".yml" {
-			names = append(names, e.Name())
-		}
-	}
-	sort.Strings(names)
-	out := make([]*Chain, 0, len(names))
+	files := Files(dir)
+	out := make([]*Chain, 0, len(files))
 	broken := []error{}
-	for _, n := range names {
-		c, err := LoadFile(filepath.Join(dir, n))
+	for _, f := range files {
+		c, err := LoadFile(f)
 		if err != nil {
 			broken = append(broken, err)
 			continue
@@ -72,18 +63,15 @@ func Resolve(dir, ref string) (*Chain, error) {
 	if strings.ContainsAny(ref, "/\\") || strings.HasSuffix(ref, ".yaml") || strings.HasSuffix(ref, ".yml") {
 		return LoadFile(ref)
 	}
-	for _, ext := range []string{".yaml", ".yml"} {
-		p := filepath.Join(dir, ref+ext)
-		if _, err := os.Stat(p); err == nil {
+	files := Files(dir)
+	for _, p := range files {
+		if FileStem(p) == ref {
 			return LoadFile(p)
 		}
 	}
-	for _, n := range Names(dir) {
-		for _, ext := range []string{".yaml", ".yml"} {
-			p := filepath.Join(dir, n+ext)
-			if c, err := LoadFile(p); err == nil && c.Name == ref {
-				return c, nil
-			}
+	for _, p := range files {
+		if c, err := LoadFile(p); err == nil && c.Name == ref {
+			return c, nil
 		}
 	}
 	return nil, fmt.Errorf("chain %q not found in %s%s", ref, dir, DidYouMean(ref, Names(dir)))
@@ -148,16 +136,9 @@ func NameMismatch(c *Chain) error {
 }
 
 func Names(dir string) []string {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil
-	}
 	out := []string{}
-	for _, e := range entries {
-		ext := filepath.Ext(e.Name())
-		if !e.IsDir() && (ext == ".yaml" || ext == ".yml") {
-			out = append(out, strings.TrimSuffix(e.Name(), ext))
-		}
+	for _, p := range Files(dir) {
+		out = append(out, FileStem(p))
 	}
 	return out
 }

@@ -56,3 +56,17 @@ func TestLoadDirPartialKeepsGoodChainsWhenOneIsBroken(t *testing.T) {
 		t.Fatalf("want 2 chains and 1 failure, got %d %d %v", len(chains), len(broken), err)
 	}
 }
+
+func TestAnUppercaseExtensionIsFoundEverywhereAndRefusedWithItsRename(t *testing.T) {
+	dir := t.TempDir()
+	body := "apiVersion: shrt/v1\nsteps:\n  - id: a\n    call: ThingService/Create\n"
+	if err := os.WriteFile(filepath.Join(dir, "red-flow.YAML"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, broken, _ := chain.LoadDirPartial(dir); len(broken) != 1 || !strings.Contains(broken[0].Error(), "rename it to red-flow.yaml") {
+		t.Errorf("listing: want one rename error, got %v", broken)
+	}
+	if _, err := chain.Resolve(dir, "red-flow"); err == nil || !strings.Contains(err.Error(), "rename it to red-flow.yaml") {
+		t.Errorf("by name: want the rename error, not a missing chain, got %v", err)
+	}
+}

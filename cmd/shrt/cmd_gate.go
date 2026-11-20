@@ -1085,14 +1085,8 @@ func gateChains(e *env, only []string) ([]*gateChain, error) {
 		}
 		return byName[name]
 	}
-	for _, ext := range []string{"*.yaml", "*.yml"} {
-		files, err := filepath.Glob(filepath.Join(e.chainsDir(), ext))
-		if err != nil {
-			return nil, err
-		}
-		for _, f := range files {
-			get(strings.TrimSuffix(filepath.Base(f), filepath.Ext(f))).file = f
-		}
+	for _, f := range chain.Files(e.chainsDir()) {
+		get(chain.FileStem(f)).file = f
 	}
 	spots, err := filepath.Glob(filepath.Join(e.store.SafeSpotsDir, "*.json"))
 	if err != nil {
