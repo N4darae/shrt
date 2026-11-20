@@ -1405,6 +1405,9 @@ func (r *Runner) runStep(ctx context.Context, scope *chain.Scope, i int, step *c
 	res, err := r.Client.Do(ctx, call)
 	res = r.resendRead(ctx, step, call, resolvedHeaders, sr, res, err)
 	r.Auth.learnTokens(redactor)
+	if answer := (*transport.LoginAnswerError)(nil); errors.As(err, &answer) {
+		learnMaskedValues(redactor, answer.Answer, "")
+	}
 	if profile, routed := transport.CallAuthProfile(call); routed {
 		sr.AuthProfile = firstNonEmpty(profile, NoAuthProfile)
 		sr.AuthPrincipal = opts.principals[profile]

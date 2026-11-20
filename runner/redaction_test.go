@@ -336,3 +336,14 @@ func TestARefusedOrUndecodableResponseIsRedacted(t *testing.T) {
 		}
 	}
 }
+
+func TestALoginErrorDoesNotQuoteTheToken(t *testing.T) {
+	r := bareRunner(t, redactBackend(http.StatusOK, `{"error":{"code":"OK"},"access_token":"tok-FAKE-123","expires_at":"0"}`, ""), func(cfg *config.Config) {
+		cfg.Auth = &config.Auth{Call: "AuthService/Login", Body: map[string]any{"username": "staff", "password": "pw-FAKE"}, TokenPath: "token"}
+	})
+	c := &chain.Chain{Name: "auth", Steps: []*chain.Step{{ID: "fetch", Call: "ThingService/Fetch", Body: map[string]any{"id": "t-1"}}}}
+	rec := run(t, r, normalized(t, c), runner.Options{Redact: config.DefaultRedact()})
+	if strings.Contains(recordText(t, rec), "tok-FAKE-123") || !strings.Contains(rec.Steps[0].Error, `no token at "token"`) {
+		t.Fatalf("the login error names what is missing without quoting a hidden value: %s", rec.Steps[0].Error)
+	}
+}

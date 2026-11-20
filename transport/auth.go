@@ -215,7 +215,8 @@ func (s *LoginTokenSource) login(ctx context.Context) (string, error) {
 	}
 	token, ok := lookupString(payload, s.spec.TokenPath)
 	if !ok || token == "" {
-		return "", fmt.Errorf("auth login response has no token at %q; the backend answered %s%s", s.spec.TokenPath, excerpt(raw, 300), s.whose())
+		return "", &LoginAnswerError{Answer: payload, text: fmt.Sprintf("auth login response has no token at %q; the backend answered %s%s",
+			s.spec.TokenPath, excerpt(raw, 300), s.whose())}
 	}
 	s.token = token
 	s.expiresAt = time.Time{}
@@ -584,6 +585,15 @@ func lookup(root map[string]any, path string) (any, bool) {
 		cur = m[key]
 	}
 	return cur, true
+}
+
+type LoginAnswerError struct {
+	Answer map[string]any
+	text   string
+}
+
+func (e *LoginAnswerError) Error() string {
+	return e.text
 }
 
 func excerpt(raw []byte, max int) string {
