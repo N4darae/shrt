@@ -145,7 +145,7 @@ func loadVerifySpot(e *env, name string) (*store.SafeSpot, string, error) {
 	if errors.Is(err, os.ErrNotExist) {
 		err = fmt.Errorf("chain %s has no safe spot: nothing is confirmed at %s", name, e.store.SafeSpotPath(name))
 	}
-	if errors.Is(err, store.ErrMergeConflict) {
+	if errors.Is(err, store.ErrMergeConflict) || errors.Is(err, store.ErrSpotEdited) {
 		return nil, "", err
 	}
 	if err != nil {

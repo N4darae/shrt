@@ -17,6 +17,7 @@ func TestLoadFileRefuses(t *testing.T) {
 		head + "    body: {sku: ${uuid}}\n    call: X/Y\n":                                       "line 5: quote",
 		head + "    body: {a: 1,\n      b: [x-${vars.tag}]}\n    call: X/Y\n":                    "line 6: quote",
 		head + "    body: {a: 1\n    call: X/Y\n":                                                "",
+		head + "    call: X/Y\n  -\n":                                                            "step 2 is empty",
 	} {
 		path := filepath.Join(t.TempDir(), "f.yaml")
 		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {

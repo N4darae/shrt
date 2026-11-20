@@ -314,3 +314,35 @@ func TestAMissingBaselineSaysHowToCreateIt(t *testing.T) {
 		}
 	}
 }
+
+func TestANullStepInASavedRunOrSafeSpotIsAnErrorNotACrash(t *testing.T) {
+	s := newStore(t)
+	path := mustSave(t, s, passingRun("run-1"))
+	if _, _, err := s.Promote(passingRun("run-1"), humanConfirmation()); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{path, s.SafeSpotPath("thing-flow")} {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc := map[string]any{}
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			t.Fatal(err)
+		}
+		doc["steps"].([]any)[0] = nil
+		raw, _ = json.Marshal(doc)
+		if err := os.WriteFile(file, raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.LoadRun("thing-flow", "run-1"); !errors.Is(err, store.ErrRunEdited) {
+		t.Errorf("load run: want ErrRunEdited, got %v", err)
+	}
+	if _, err := s.LoadSafeSpot("thing-flow"); !errors.Is(err, store.ErrSpotEdited) || !strings.Contains(err.Error(), "step 1 is null") {
+		t.Errorf("load safe spot: want ErrSpotEdited naming step 1, got %v", err)
+	}
+	if (&store.SafeSpot{Steps: []*runner.StepRecord{nil}}).DigestMatches() {
+		t.Error("a safe spot with a null step cannot match its digest")
+	}
+}

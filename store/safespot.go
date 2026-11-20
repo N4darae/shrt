@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,6 +19,7 @@ var (
 	ErrNotConfirmed = errors.New("safe spot requires an explicit human confirmation")
 	ErrExists       = errors.New("safe spot already exists")
 	ErrRunNotPassed = errors.New("run did not pass, it cannot become a safe spot")
+	ErrSpotEdited   = errors.New("safe spot was changed after it was approved")
 )
 
 type SafeSpot struct {
@@ -121,6 +123,11 @@ func (s *Store) LoadSafeSpot(chainName string) (*SafeSpot, error) {
 		}
 		return nil, err
 	}
+	for i, st := range spot.Steps {
+		if st == nil {
+			return nil, fmt.Errorf("%w: %s: step %d is null; restore it from version control", ErrSpotEdited, path, i+1)
+		}
+	}
 	return spot, nil
 }
 
@@ -202,6 +209,9 @@ func (spot *SafeSpot) DigestMatches() bool {
 }
 
 func (spot *SafeSpot) DigestKind() string {
+	if slices.Contains(spot.Steps, nil) {
+		return ""
+	}
 	switch spot.Digest {
 	case spot.ComputeDigest():
 		return DigestCurrent
