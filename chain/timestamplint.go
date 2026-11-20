@@ -102,14 +102,14 @@ func expectsRefusal(s *Step) bool {
 		path := strings.Join(SplitPath(e.Path), ".")
 		switch {
 		case strings.HasPrefix(path, TransportPrefix+"."):
-			if e.Equals != nil && stringify(e.Equals) != TransportOK {
+			if e.Equals != nil && Stringify(e.Equals) != TransportOK {
 				return true
 			}
 		case path == EnvelopePath() && EnvelopeOK() != "":
-			if e.Equals != nil && stringify(e.Equals) != EnvelopeOK() {
+			if e.Equals != nil && Stringify(e.Equals) != EnvelopeOK() {
 				return true
 			}
-			if e.NotEqual != nil && stringify(e.NotEqual) == EnvelopeOK() {
+			if e.NotEqual != nil && Stringify(e.NotEqual) == EnvelopeOK() {
 				return true
 			}
 		}

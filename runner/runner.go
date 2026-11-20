@@ -283,7 +283,7 @@ func learnMaskedInputs(redactor *pathmask.Masker, v any, path string, scope *cha
 		}
 		if public && readsOnlyInputs(t) {
 			if value, err := scope.ResolveValue(t); err == nil && redactor.MasksValue(path, value) {
-				redactor.AddWholeSecret(secretText(value))
+				redactor.AddWholeSecret(chain.Stringify(value))
 			}
 		}
 	}
@@ -1665,15 +1665,8 @@ func learnSecret(redactor *pathmask.Masker, v any) {
 		redactor.AddSecret(t)
 	case nil, bool:
 	default:
-		redactor.AddSecret(secretText(t))
+		redactor.AddSecret(chain.Stringify(t))
 	}
-}
-
-func secretText(v any) string {
-	if f, ok := v.(float64); ok {
-		return strconv.FormatFloat(f, 'f', -1, 64)
-	}
-	return fmt.Sprint(v)
 }
 
 func scrubStep(sr *StepRecord, redactor *pathmask.Masker) {
@@ -2324,7 +2317,7 @@ func resolveHeaders(scope *chain.Scope, in map[string]string) (map[string][]stri
 			return nil, fmt.Errorf("header %q: %s resolves to a message, list or map, which has no text form and would be "+
 				"sent as Go syntax; a header carries text only, so reference one scalar field of it instead", k, v)
 		}
-		out[k] = []string{fmt.Sprintf("%v", resolved)}
+		out[k] = []string{chain.Stringify(resolved)}
 	}
 	return out, nil
 }

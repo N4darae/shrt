@@ -70,7 +70,7 @@ func (e Expectation) ResolveWith(scope *Scope) (Expectation, error) {
 				return nil
 			}
 			return e.Contains
-		}, func(v any) { out.Contains = stringify(v) }},
+		}, func(v any) { out.Contains = Stringify(v) }},
 	} {
 		raw := f.get()
 		if raw == nil {
@@ -103,7 +103,7 @@ func (e Expectation) EvaluateTyped(response, presence any, kind string) ExpectRe
 		ok := found && !IsZeroOf(kind, got)
 		return result(e.Path, "not_empty", true, got, ok, "")
 	case e.Contains != "":
-		ok := found && strings.Contains(stringify(got), e.Contains)
+		ok := found && strings.Contains(Stringify(got), e.Contains)
 		return result(e.Path, "contains", e.Contains, got, ok, "")
 	case e.NotEqual != nil:
 		if !found {
@@ -166,7 +166,7 @@ func equal(got, want any) bool {
 	if fmt.Sprintf("%v", got) == fmt.Sprintf("%v", want) {
 		return true
 	}
-	return stringify(got) == stringify(want)
+	return Stringify(got) == Stringify(want)
 }
 
 func equalOf(kind string, got, want any) bool {
@@ -314,7 +314,7 @@ func EnumTautologyReason(e Expectation, enumValues []string) string {
 	if e.NotEqual == nil || len(enumValues) == 0 {
 		return ""
 	}
-	want := stringify(e.NotEqual)
+	want := Stringify(e.NotEqual)
 	for _, v := range enumValues {
 		if v == want {
 			return ""

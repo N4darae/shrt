@@ -92,7 +92,7 @@ func IsAuthProbe(s *Step) bool {
 		if withoutToken {
 			return true
 		}
-		switch strings.ToLower(stringify(e.Equals)) {
+		switch strings.ToLower(Stringify(e.Equals)) {
 		case "unauthenticated", "permission_denied", "401", "403":
 			return true
 		}
@@ -160,7 +160,7 @@ func assertedCodes(s *Step) []CodeAssertion {
 		if e.Equals == nil || !IsCodePath(e.Path) {
 			continue
 		}
-		out = append(out, CodeAssertion{Path: e.Path, Value: stringify(e.Equals)})
+		out = append(out, CodeAssertion{Path: e.Path, Value: Stringify(e.Equals)})
 	}
 	return out
 }
@@ -338,7 +338,7 @@ func siblingCodeDiffers(response any, path, code string) bool {
 	}
 	for _, name := range CodeFields() {
 		if v, ok := obj[name]; ok {
-			if text := stringify(v); isDigits(text) && !strings.EqualFold(text, code) {
+			if text := Stringify(v); isDigits(text) && !strings.EqualFold(text, code) {
 				return true
 			}
 		}
@@ -401,8 +401,8 @@ func evidenceFor(list []Observation, order []string, paths []string, assert Code
 		}
 	}
 	if assert.Path != "" {
-		if v, ok := Get(last.Response, assert.Path); ok && stringify(v) != "" {
-			ev.Path, ev.Code = assert.Path, stringify(v)
+		if v, ok := Get(last.Response, assert.Path); ok && Stringify(v) != "" {
+			ev.Path, ev.Code = assert.Path, Stringify(v)
 		} else {
 			ev.Path, ev.Code, _ = codeIn(last.Response, paths)
 		}
@@ -461,7 +461,7 @@ func codeIn(response any, paths []string) (string, string, bool) {
 		if !ok {
 			continue
 		}
-		text := stringify(v)
+		text := Stringify(v)
 		if text == "" || (IsTransportPath(p) && (text == TransportOK || (p == TransportPrefix+".http_status" && text == "200"))) {
 			continue
 		}
@@ -499,7 +499,7 @@ func scalarText(v any) string {
 	if t, ok := v.(string); ok {
 		return EdgeQuoted(t)
 	}
-	return stringify(v)
+	return Stringify(v)
 }
 
 func EdgeQuoted(s string) string {
@@ -660,7 +660,7 @@ func findCode(v any, code, prefix string) (string, bool) {
 			if prefix != "" {
 				path = prefix + "." + k
 			}
-			if IsCodePath(path) && strings.EqualFold(stringify(t[k]), code) {
+			if IsCodePath(path) && strings.EqualFold(Stringify(t[k]), code) {
 				return path, true
 			}
 		}
@@ -700,7 +700,7 @@ func CodeAliases(code string, responses []any) []string {
 			names := CodeFields()
 			hit := false
 			for _, name := range names {
-				if x, ok := t[name]; ok && strings.EqualFold(stringify(x), code) {
+				if x, ok := t[name]; ok && strings.EqualFold(Stringify(x), code) {
 					hit = true
 				}
 			}
@@ -710,7 +710,7 @@ func CodeAliases(code string, responses []any) []string {
 					if !ok || x == nil {
 						continue
 					}
-					if text := stringify(x); text != "" && !seen[strings.ToLower(text)] {
+					if text := Stringify(x); text != "" && !seen[strings.ToLower(text)] {
 						seen[strings.ToLower(text)] = true
 						out = append(out, text)
 					}

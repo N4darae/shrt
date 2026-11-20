@@ -74,10 +74,10 @@ func ExpectsTransportRefusal(e Expectation) bool {
 	default:
 		return false
 	}
-	if e.Equals != nil && stringify(e.Equals) != ok {
+	if e.Equals != nil && Stringify(e.Equals) != ok {
 		return true
 	}
-	return e.NotEqual != nil && stringify(e.NotEqual) == ok
+	return e.NotEqual != nil && Stringify(e.NotEqual) == ok
 }
 
 func alwaysPresentTransportPath(path string) bool {

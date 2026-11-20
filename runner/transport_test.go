@@ -284,3 +284,31 @@ func TestASliceReproducesTheTargetStepVerdict(t *testing.T) {
 		t.Fatal("the backend answered differently and the comparison called it reproduced")
 	}
 }
+
+func TestHeadersCarryNumbersAndNullAsTheBodyDoes(t *testing.T) {
+	var mu sync.Mutex
+	got := map[string]string{}
+	r := bareRunner(t, func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(req.URL.Path, "/Create") {
+			_, _ = w.Write([]byte(`{"error":{"code":"OK"},"id":"t-1","name":"widget","total":12345678}`))
+			return
+		}
+		mu.Lock()
+		got["X-Total"] = req.Header.Get("X-Total")
+		got["X-Tenant"] = req.Header.Get("X-Tenant")
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{"error":{"code":"OK"},"id":"t-1","name":"widget"}`))
+	}, nil)
+	fetch := step("fetch", "ThingService/Fetch", byID("id-${create.total}"))
+	fetch.Headers = map[string]string{"X-Total": "${create.total}", "X-Tenant": "${vars.tenant}"}
+	c := flow(step("create", "ThingService/Create", thing("widget")), fetch)
+	c.Vars = map[string]any{"tenant": nil}
+	rec := run(t, r, normalized(t, c), runner.Options{})
+	if body := string(rec.Steps[1].Request); body != `{"id":"id-12345678"}` {
+		t.Fatalf("body sent: %s", body)
+	}
+	if got["X-Total"] != "12345678" || got["X-Tenant"] != "" {
+		t.Fatalf("a header carries the body's text form, and null as nothing: %q", got)
+	}
+}

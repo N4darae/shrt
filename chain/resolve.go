@@ -112,7 +112,7 @@ func (s *Scope) resolveString(in string) (any, error) {
 				"which has no text form and would be sent as Go syntax; interpolate one scalar field of it instead",
 				strings.TrimSpace(in[m[2]:m[3]]), in)
 		}
-		b.WriteString(stringify(val))
+		b.WriteString(Stringify(val))
 		last = m[1]
 	}
 	b.WriteString(in[last:])
@@ -412,7 +412,7 @@ func (s *Scope) env(k string) (string, bool) {
 	return os.LookupEnv(k)
 }
 
-func stringify(v any) string {
+func Stringify(v any) string {
 	switch t := v.(type) {
 	case string:
 		return t

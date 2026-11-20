@@ -190,7 +190,7 @@ func ItemRefusals(response any) ([]ItemRefusal, error) {
 			continue
 		}
 		accounted++
-		code := stringify(v)
+		code := Stringify(v)
 		switch code {
 		case EnvelopeOK():
 			explicitOK = true
@@ -407,7 +407,7 @@ func isScalarValue(v any) bool {
 }
 
 func VacuousNotEqual(path string, want any) bool {
-	return IsVerdictPath(path) && stringify(want) != EnvelopeOK()
+	return IsVerdictPath(path) && Stringify(want) != EnvelopeOK()
 }
 
 func VacuousNotEqualResult(path string, want, got any) bool {
@@ -496,7 +496,7 @@ func CoversVerdict(path string) bool {
 }
 
 func namesCode(e Expectation) bool {
-	return e.Contains != "" || (e.Equals != nil && stringify(e.Equals) != "")
+	return e.Contains != "" || (e.Equals != nil && Stringify(e.Equals) != "")
 }
 
 func isCodeField(segs []string) bool {

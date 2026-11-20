@@ -801,7 +801,7 @@ func lintExpectPaths(s *Step, m *catalog.Method) []Issue {
 					"expect on %q %s, so it passes whatever the server answers. Assert the value this step should have produced",
 					e.Path, why), Why: unfailableWhy})
 			}
-			if e.NotEqual != nil && IsVerdictPath(e.Path) && stringify(e.NotEqual) == "" && EnvelopeOK() != "" {
+			if e.NotEqual != nil && IsVerdictPath(e.Path) && Stringify(e.NotEqual) == "" && EnvelopeOK() != "" {
 				issues = append(issues, Issue{Step: s.ID, Severity: SeverityWarn, Kind: KindUnfailable, Message: fmt.Sprintf(
 					"expect on %q says not_equal \"\", which holds on the ok value %s and on every refusal alike: "+
 						"no answer that carries a verdict can fail it, so it declares neither success nor a refusal, "+
@@ -813,7 +813,7 @@ func lintExpectPaths(s *Step, m *catalog.Method) []Issue {
 				issues = append(issues, Issue{Step: s.ID, Severity: SeverityWarn, Kind: KindUnfailable, Message: fmt.Sprintf(
 					"expect on %q says not_equal %q, but %q is %s: that value is never equal to a single value, so the "+
 						"assertion holds on every answer, the ok one and every refusal alike, and cannot fail. %s",
-					e.Path, stringify(e.NotEqual), e.Path, kind, objectNotEqualRemedy(e.Path))})
+					e.Path, Stringify(e.NotEqual), e.Path, kind, objectNotEqualRemedy(e.Path))})
 			}
 			if issue, bad := arithmeticIssue(s.ID, e, schema.Fields); bad {
 				issues = append(issues, issue)
@@ -856,7 +856,7 @@ func scalarNotEqualOnObject(e Expectation, fields []*catalog.Field) (string, boo
 	case map[string]any, []any:
 		return "", false
 	}
-	if HasReference(stringify(e.NotEqual)) {
+	if HasReference(Stringify(e.NotEqual)) {
 		return "", false
 	}
 	segs := SplitPath(e.Path)
@@ -1419,7 +1419,7 @@ func lintUnevaluableOnRefusal(s *Step) []Issue {
 		if ExpectsTransportRefusal(e) {
 			want := e.Equals
 			if want == nil {
-				want = "not " + stringify(e.NotEqual)
+				want = "not " + Stringify(e.NotEqual)
 			}
 			refusal = fmt.Sprintf("%s %v", e.Path, want)
 			break
