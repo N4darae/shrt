@@ -317,3 +317,22 @@ func TestAValueHiddenInAnyResponseIsScrubbedWhereverItIsReused(t *testing.T) {
 		t.Fatalf("a token hidden in a response that is not the login's is still a secret: %s", rec.Steps[1].Request)
 	}
 }
+
+func TestARefusedOrUndecodableResponseIsRedacted(t *testing.T) {
+	for _, tc := range []struct {
+		status   int
+		body     string
+		validate bool
+	}{
+		{http.StatusBadRequest, `{"code":"invalid_argument","message":"bad","access_token":"tok-FAKE-1"}`, false},
+		{http.StatusOK, `{"error":{"code":"OK"},"access_token":"tok-FAKE-1","expires_at":"soon"}`, true},
+	} {
+		r := bareRunner(t, redactBackend(tc.status, tc.body, ""), nil)
+		r.ValidateOutput = tc.validate
+		c := &chain.Chain{Name: "partner", Steps: []*chain.Step{{ID: "partner", Call: "PartnerAuthService/Login", Body: map[string]any{"username": "partner"}}}}
+		rec := run(t, r, normalized(t, c), runner.Options{Redact: config.DefaultRedact()})
+		if strings.Contains(recordText(t, rec), "tok-FAKE-1") || !strings.Contains(string(rec.Steps[0].Response), pathmask.MaskRedacted) {
+			t.Errorf("HTTP %d, validate_output %v: a response kept as sent is still redacted: %s", tc.status, tc.validate, rec.Steps[0].Response)
+		}
+	}
+}

@@ -222,6 +222,15 @@ func (bs AuthBindings) learnResponse(redactor *pathmask.Masker, procedure string
 	learnMaskedValues(redactor, response, "")
 }
 
+func redactedBody(redactor *pathmask.Masker, body []byte) json.RawMessage {
+	var decoded any
+	if err := json.Unmarshal(body, &decoded); err != nil {
+		return jsonBodyOrString(body)
+	}
+	learnMaskedValues(redactor, decoded, "")
+	return mustJSON(redactor.Apply(decoded), body)
+}
+
 func learnMaskedValues(redactor *pathmask.Masker, v any, path string) {
 	if path != "" && redactor.MasksValue(path, v) {
 		learnSecret(redactor, v)
@@ -1433,7 +1442,7 @@ func (r *Runner) runStep(ctx context.Context, scope *chain.Scope, i int, step *c
 
 	outcome := transportOutcome(res)
 	if res.Error != nil {
-		sr.Response = jsonBodyOrString(res.Body)
+		sr.Response = redactedBody(redactor, res.Body)
 		sr.Transport = &TransportError{Code: res.Error.Code, Message: res.Error.Message}
 		sr.Expect = evaluateRefused(scope, step.Expect, outcome, redactor)
 		for i, why := range opts.heldBack {
@@ -1476,10 +1485,7 @@ func (r *Runner) runStep(ctx context.Context, scope *chain.Scope, i int, step *c
 		}
 	} else {
 		if key, repeated := repeatedKey(res.Body, method.Output()); repeated {
-			var last any
-			if err := json.Unmarshal(res.Body, &last); err == nil {
-				sr.Response = mustJSON(redactor.Apply(last), res.Body)
-			}
+			sr.Response = redactedBody(redactor, res.Body)
 			sr.Status = StatusFailed
 			sr.Expect = unevaluatedBecause(step.Expect, redactor, "the backend answered, but the body repeats a key, so this assertion never ran")
 			sr.Error = fmt.Sprintf("the response repeats the key %s, so it carries two values for one field and decoders "+
@@ -1495,12 +1501,9 @@ func (r *Runner) runStep(ctx context.Context, scope *chain.Scope, i int, step *c
 		switch {
 		case cerr == nil:
 		case r.ValidateOutput:
-			sr.Response = jsonBodyOrString(res.Body)
-			if len(unknown) > 0 {
-				var decoded any
-				if err := json.Unmarshal(canonical, &decoded); err == nil {
-					sr.Response = mustJSON(redactor.Apply(decoded), canonical)
-				}
+			sr.Response = redactedBody(redactor, res.Body)
+			if len(unknown) > 0 && json.Valid(canonical) {
+				sr.Response = redactedBody(redactor, canonical)
 			}
 			sr.Status = StatusFailed
 			sr.Drift = true
