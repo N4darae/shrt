@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"reflect"
@@ -1544,12 +1545,12 @@ func (r *Runner) runStep(ctx context.Context, scope *chain.Scope, i int, step *c
 		}
 	}
 
-	var decoded any
-	if err := json.Unmarshal(canonical, &decoded); err != nil {
+	decoded, err := decodeExact(canonical)
+	if err != nil {
 		return fail(sr, fmt.Errorf("decode response: %w", err))
 	}
-	var sent any
-	if err := json.Unmarshal(populated, &sent); err != nil {
+	sent, err := decodeExact(populated)
+	if err != nil {
 		return fail(sr, fmt.Errorf("decode response: %w", err))
 	}
 	r.Auth.learnResponse(redactor, method.Procedure(), decoded)
@@ -1717,6 +1718,39 @@ func unassertedRefusalWarning(decoded any, verdictDeclared bool) string {
 		"recorded passed with nothing checked. If the refusal is the point, assert it (%s equals: %s); if "+
 		"not, the backend rejected this call and later steps that read its response read zero values", path, text,
 		chain.EnvelopeOK(), path, text)
+}
+
+func decodeExact(raw []byte) (any, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return nil, err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, errors.New("invalid data after the top-level value")
+	}
+	return exactFloats(v), nil
+}
+
+func exactFloats(v any) any {
+	switch t := v.(type) {
+	case json.Number:
+		f, err := t.Float64()
+		if err != nil || !strings.ContainsAny(t.String(), ".eE") && strconv.FormatFloat(f, 'f', -1, 64) != t.String() {
+			return t.String()
+		}
+		return f
+	case map[string]any:
+		for k, inner := range t {
+			t[k] = exactFloats(inner)
+		}
+	case []any:
+		for i, inner := range t {
+			t[i] = exactFloats(inner)
+		}
+	}
+	return v
 }
 
 func verdictBlocked(decoded any, path string) bool {

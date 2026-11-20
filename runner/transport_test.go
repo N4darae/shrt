@@ -312,3 +312,18 @@ func TestHeadersCarryNumbersAndNullAsTheBodyDoes(t *testing.T) {
 		t.Fatalf("a header carries the body's text form, and null as nothing: %q", got)
 	}
 }
+
+func TestAResponseKeptAsSentKeepsLargeIntegersExactly(t *testing.T) {
+	r := bareRunner(t, answering(200, "application/json", `{"error":"stale","access_token":"x","expires_at":9007199254740993,"ratio":0.5}`), nil)
+	c := flow(step("login", "PartnerAuthService/Login", map[string]any{"username": "p"},
+		chain.Expectation{Path: "expires_at", Equals: "9007199254740993"}, chain.Expectation{Path: "ratio", Equals: 0.5}))
+	sr := run(t, r, normalized(t, c), runner.Options{}).Steps[0]
+	if !strings.Contains(sr.Warning, "kept as sent") || !strings.Contains(string(sr.Response), "9007199254740993") {
+		t.Fatalf("the response is kept as sent with its integer exact: %s\n%s", sr.Warning, sr.Response)
+	}
+	for _, e := range sr.Expect[:2] {
+		if !e.Passed {
+			t.Errorf("%s", e)
+		}
+	}
+}
