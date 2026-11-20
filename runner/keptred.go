@@ -141,7 +141,7 @@ func PinChanges(c *chain.Chain, rec *Record) (map[string]string, bool) {
 					continue
 				}
 				seen = seen || !ex.Passed
-				if ex.Rule != unevaluatedRule && k.Got != nil && gotText(ex.Got) != *k.Got {
+				if ex.Rule != unevaluatedRule && k.Got != nil && chain.Stringify(ex.Got) != *k.Got {
 					changed[step.ID+" "+ex.Path] = *k.Got
 				}
 			}
@@ -182,7 +182,7 @@ func resolvedPins(pins []chain.Pin, scope *chain.Scope) []chain.Pin {
 		if k.Got != nil && scope != nil && strings.Contains(*k.Got, "${") {
 			text := *k.Got + " (does not resolve)"
 			if v, err := scope.ResolveValue(*k.Got); err == nil {
-				text = gotText(v)
+				text = chain.Stringify(v)
 			}
 			k.Got = &text
 		}
@@ -239,8 +239,8 @@ func stepMismatch(id string, sr *StepRecord, want []chain.Pin) ([]string, []stri
 				out = append(out, fmt.Sprintf("step %q: pinned path %s was not evaluated (%s), so its pinned failure was not seen", id, ex.Path, ex.Detail))
 				continue
 			}
-			if k.Got != nil && gotText(ex.Got) != *k.Got {
-				out = append(out, fmt.Sprintf("%s %s: pinned got=%s, now got=%s%s", id, ex.Path, *k.Got, gotText(ex.Got), kindOf(n)))
+			if k.Got != nil && chain.Stringify(ex.Got) != *k.Got {
+				out = append(out, fmt.Sprintf("%s %s: pinned got=%s, now got=%s%s", id, ex.Path, *k.Got, chain.Stringify(ex.Got), kindOf(n)))
 			}
 		}
 		if !matched {
@@ -259,7 +259,7 @@ func stepMismatch(id string, sr *StepRecord, want []chain.Pin) ([]string, []stri
 func passedPin(id string, sr *StepRecord, k chain.Pin) string {
 	for _, ex := range sr.Expect {
 		if ex.Passed && k.Got != nil && namecase.Equal(k.Path, ex.Path) {
-			return fmt.Sprintf("%s %s: pinned got=%s, now got=%s, which passes", id, k.Path, chain.EdgeQuoted(*k.Got), chain.EdgeQuoted(gotText(ex.Got)))
+			return fmt.Sprintf("%s %s: pinned got=%s, now got=%s, which passes", id, k.Path, chain.EdgeQuoted(*k.Got), chain.EdgeQuoted(chain.Stringify(ex.Got)))
 		}
 	}
 	return fmt.Sprintf("%s %s: pinned failing, now passes", id, k.Path)
@@ -300,13 +300,6 @@ func pinnedRefusal(sr *StepRecord, want []chain.Pin) string {
 		}
 	}
 	return ""
-}
-
-func gotText(v any) string {
-	if v == nil {
-		return ""
-	}
-	return fmt.Sprint(v)
 }
 
 func pinSummary(pins []chain.Pin) string {

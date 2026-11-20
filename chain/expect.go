@@ -220,9 +220,9 @@ func (r ExpectResult) String() string {
 	if r.Passed {
 		status = "ok"
 	}
-	out := fmt.Sprintf("%s %s %s", status, r.Path, WantGot(r.Rule, fmt.Sprint(r.Want), fmt.Sprint(r.Got)))
+	out := fmt.Sprintf("%s %s %s", status, r.Path, WantGot(r.Rule, Stringify(r.Want), Stringify(r.Got)))
 	if !ruleShown(r.Rule) {
-		out = fmt.Sprintf("%s %s %s want=%v got=%v", status, r.Path, r.Rule, r.Want, r.Got)
+		out = fmt.Sprintf("%s %s %s want=%s got=%s", status, r.Path, r.Rule, Stringify(r.Want), Stringify(r.Got))
 	}
 	if r.Detail != "" {
 		out += " (" + r.Detail + ")"

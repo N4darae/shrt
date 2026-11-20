@@ -218,3 +218,18 @@ func TestPinChangesNamesAPinWhoseGotMoved(t *testing.T) {
 		t.Errorf("a pin that passes moved from its pinned got, even when every step passed, got %v %v", changed, held)
 	}
 }
+
+func TestKeptRedPinsALargeNumberAsTheResponseCarriesIt(t *testing.T) {
+	for _, n := range []string{"999999", "12345678"} {
+		r := bareRunner(t, answering(200, "application/json", `{"error":{"code":"OK"},"id":"t-1","name":"widget","total":`+n+`}`), nil)
+		c := flow(step("create", "ThingService/Create", thing("widget"), chain.Expectation{Path: "total", Equals: 1}))
+		c.KeptRed = []chain.Pin{{Step: "create", Path: "total", Got: strp(n)}}
+		rec := run(t, r, normalized(t, c), runner.Options{})
+		if rec.KeptRed != runner.KeptRedAsPinned {
+			t.Fatalf("total=%s: %s %q", n, rec.KeptRed, rec.KeptRedNote)
+		}
+		if line := rec.Steps[0].Expect[0].String(); !strings.Contains(line, "got="+n) {
+			t.Fatalf("the failure line prints what the pin holds: %s", line)
+		}
+	}
+}

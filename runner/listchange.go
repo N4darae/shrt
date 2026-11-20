@@ -55,7 +55,7 @@ func listChangeKinds(sr *StepRecord) map[int]string {
 	wanted := map[string]int{}
 	for _, ex := range sr.Expect {
 		if pos, ok := listPositionOf(root, ex.Path); ok && ex.Rule == "equals" && identityKey(ex.Path) && pos.rest != "" {
-			wanted[pos.list+"\x00"+pos.rest+"\x00"+gotText(ex.Want)]++
+			wanted[pos.list+"\x00"+pos.rest+"\x00"+chain.Stringify(ex.Want)]++
 		}
 	}
 	for i, ex := range sr.Expect {
@@ -66,23 +66,23 @@ func listChangeKinds(sr *StepRecord) map[int]string {
 		if !ok || pos.rest == "" {
 			continue
 		}
-		kind := fmt.Sprintf("item missing: no item of %s has %s=%s", pos.list, pos.rest, gotText(ex.Want))
-		if n := wanted[pos.list+"\x00"+pos.rest+"\x00"+gotText(ex.Want)]; n > 1 {
+		kind := fmt.Sprintf("item missing: no item of %s has %s=%s", pos.list, pos.rest, chain.Stringify(ex.Want))
+		if n := wanted[pos.list+"\x00"+pos.rest+"\x00"+chain.Stringify(ex.Want)]; n > 1 {
 			have := 0
 			for _, item := range pos.items {
-				if v, ok := chain.Get(item, pos.rest); ok && gotText(v) == gotText(ex.Want) {
+				if v, ok := chain.Get(item, pos.rest); ok && chain.Stringify(v) == chain.Stringify(ex.Want) {
 					have++
 				}
 			}
 			if have >= n {
 				continue
 			}
-			kind = fmt.Sprintf("item missing: %s holds %d of the %d item(s) with %s=%s", pos.list, have, n, pos.rest, gotText(ex.Want))
+			kind = fmt.Sprintf("item missing: %s holds %d of the %d item(s) with %s=%s", pos.list, have, n, pos.rest, chain.Stringify(ex.Want))
 			pos.items = nil
 		}
 		for j, item := range pos.items {
-			if v, ok := chain.Get(item, pos.rest); ok && j != pos.index && gotText(v) == gotText(ex.Want) {
-				kind = fmt.Sprintf("reordered: %s is at %s.%d", gotText(ex.Want), pos.list, j)
+			if v, ok := chain.Get(item, pos.rest); ok && j != pos.index && chain.Stringify(v) == chain.Stringify(ex.Want) {
+				kind = fmt.Sprintf("reordered: %s is at %s.%d", chain.Stringify(ex.Want), pos.list, j)
 				break
 			}
 		}
@@ -99,7 +99,7 @@ func listChangeKinds(sr *StepRecord) map[int]string {
 		}
 		at := pos.list + "." + strconv.Itoa(pos.index)
 		switch {
-		case pos.rest == "" && ex.Rule == "exists" && gotText(ex.Want) == "false":
+		case pos.rest == "" && ex.Rule == "exists" && chain.Stringify(ex.Want) == "false":
 			out[i] = fmt.Sprintf("item added: %s holds %d item(s)", pos.list, len(pos.items))
 		case pos.rest == "" && ex.Rule == "exists":
 			out[i] = fmt.Sprintf("item missing: %s holds %d item(s)", pos.list, len(pos.items))
