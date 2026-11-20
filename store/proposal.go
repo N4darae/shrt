@@ -146,6 +146,16 @@ func (s *Store) Approve(chainName string, c Confirmation) (*SafeSpot, string, er
 	if err := s.checkSealed(rec); err != nil {
 		return nil, "", fmt.Errorf("%w: %w", ErrProposalChanged, err)
 	}
+	current := ""
+	if spot, err := s.LoadSafeSpot(p.Chain); err == nil {
+		current = spot.RunID
+	} else if s.HasSafeSpot(p.Chain) {
+		current = "an unreadable one"
+	}
+	if current != p.Replaces {
+		return nil, "", fmt.Errorf("%w: it was made against safe spot %s, but the safe spot is now %s; run the chain again and propose that run",
+			ErrProposalChanged, orNone(p.Replaces), orNone(current))
+	}
 	if strings.TrimSpace(c.Note) == "" {
 		c.Note = p.Checked
 	}
@@ -1285,4 +1295,11 @@ func ProposalRowOf(p *Proposal, rec *runner.Record) ProposalRow {
 		row.Check = strings.Join(check, "; ")
 	}
 	return row
+}
+
+func orNone(runID string) string {
+	if runID == "" {
+		return "none"
+	}
+	return runID
 }

@@ -346,3 +346,30 @@ func TestANullStepInASavedRunOrSafeSpotIsAnErrorNotACrash(t *testing.T) {
 		t.Error("a safe spot with a null step cannot match its digest")
 	}
 }
+
+func TestApproveRefusesAProposalMadeAgainstAnotherSafeSpot(t *testing.T) {
+	s := newStore(t)
+	approved := passingRun("20261001T000000Z-aaaaaaaa")
+	mustSave(t, s, approved)
+	if _, _, err := s.Promote(approved, humanConfirmation()); err != nil {
+		t.Fatal(err)
+	}
+	local := passingRun("20261002T000000Z-bbbbbbbb")
+	mustSave(t, s, local)
+	if _, err := s.Propose(local, store.ProposalInput{Checked: "diffed against aaaaaaaa", Supersede: true}); err != nil {
+		t.Fatal(err)
+	}
+	pulled := passingRun("20261003T000000Z-cccccccc")
+	mustSave(t, s, pulled)
+	c := humanConfirmation()
+	c.Supersede = true
+	if _, _, err := s.Promote(pulled, c); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Approve("thing-flow", store.Confirmation{By: "reviewer", Acknowledged: true}); !errors.Is(err, store.ErrProposalChanged) || !strings.Contains(err.Error(), "cccccccc") {
+		t.Fatalf("approving over a safe spot the proposal never saw must be refused, got %v", err)
+	}
+	if spot, err := s.LoadSafeSpot("thing-flow"); err != nil || spot.RunID != pulled.RunID {
+		t.Fatalf("the newer safe spot stays: %v %v", spot, err)
+	}
+}
