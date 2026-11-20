@@ -2,6 +2,7 @@ package chain
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -84,6 +85,9 @@ func (c *Chain) Normalize() error {
 	if strings.TrimSpace(c.Name) == "" {
 		return fmt.Errorf("chain name is required")
 	}
+	if !slugName.MatchString(c.Name) {
+		return fmt.Errorf("chain name %q: use lowercase letters, digits, - and _ only, since it names the chain's run and safe spot files (for example %q)", c.Name, slugOf(c.Name))
+	}
 	if len(c.Steps) == 0 {
 		return fmt.Errorf("chain %q has no steps", c.Name)
 	}
@@ -153,4 +157,10 @@ func toSnake(s string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+var slugName = regexp.MustCompile(`^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?$`)
+
+func slugOf(name string) string {
+	return strings.Trim(regexp.MustCompile(`[^a-z0-9_-]+`).ReplaceAllString(strings.ToLower(name), "-"), "-")
 }

@@ -9,7 +9,7 @@ A `+` in the `req` column means the key is always written out (no `omitempty`).
 | key | type | req | meaning |
 |---|---|---|---|
 | `apiVersion` | string | + | `shrt/v1`. Defaults to it when omitted. |
-| `name` | string | + | Names the run directory and the safe spot. Defaults to the file name; a different name is a lint warning, and two files with one name are a lint error. |
+| `name` | string | + | Names the run directory and the safe spot: lowercase letters, digits, `-` and `_`. Defaults to the file name; a different name is a lint warning, and two files with one name are a lint error. |
 | `description` | string |  | What state this chain reproduces, for the next reader. |
 | `vars` | map string → any |  | Referenced as `${vars.x}`; override per run with `-var x=y`. A var the chain reads without declaring must be given with `-var`, or `run` and `verify` refuse before sending; the exception is `tag`, which gets a fresh value each run, recorded in the run's `vars`. |
 | `volatile` | list of string |  | Response paths `shrt verify` and `shrt diff` mask in every step. Expectations still see the real value. |

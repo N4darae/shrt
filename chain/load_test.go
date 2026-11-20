@@ -28,6 +28,12 @@ func TestLoadFileRefuses(t *testing.T) {
 			t.Errorf("want %q in the load error, got %v for\n%s", want, err, body)
 		}
 	}
+	for _, name := range []string{"orders.v2", "Checkout", "two words", "-x"} {
+		c := &chain.Chain{Name: name, Steps: []*chain.Step{{ID: "a", Call: "ThingService/Create"}}}
+		if err := c.Normalize(); err == nil || !strings.Contains(err.Error(), "lowercase letters") {
+			t.Errorf("chain name %q names its run and safe spot files only after a rewrite, so it must be refused, got %v", name, err)
+		}
+	}
 	dup := &chain.Chain{Name: "t", Steps: []*chain.Step{{ID: "a", Call: "ThingService/Create"}, {ID: "a", Call: "ThingService/Fetch"}}}
 	if err := dup.Normalize(); err == nil {
 		t.Error("duplicate step ids must be rejected")
