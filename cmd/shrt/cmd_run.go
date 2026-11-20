@@ -148,12 +148,37 @@ func runRun(ctx context.Context, args []string) (err error) {
 			fmt.Printf("\nrun %s -> %s\n", rec.RunID, path)
 		}
 	}
+	var life *tokenLifetime
+	var loss *sessionLoss
+	var fresh *freshRefusal
+	if !*dry {
+		life, loss = examineTokenLifetime(e, rec), examineSessionLoss(e, rec)
+		if loss == nil {
+			fresh = repeatedFreshRefusal(e, rec)
+		}
+		if loss == nil && fresh == nil {
+			if f := detectIntermittent(e, rec); f != nil && (!rec.Passed() || f.finding()) {
+				flaky = f
+			}
+		}
+	}
 	if *asJSON {
 		if err := emitJSON(rec); err != nil {
 			return err
 		}
 		if literal := detectLiteralCollision(e, c, rec); literal != nil && !rec.Passed() && rec.KeptRed != runner.KeptRedAsPinned {
 			return fmt.Errorf("chain defect in %s: %s", c.Name, literal.line())
+		}
+		switch {
+		case rec.KeptRed != "":
+		case life != nil && !life.cachedFirstUse() && life.finding():
+			return fmt.Errorf("chain %s: %s", rec.Chain, life.line())
+		case loss.finding():
+			return fmt.Errorf("chain %s: %s", rec.Chain, loss.line())
+		case fresh != nil:
+			return fmt.Errorf("chain %s: %s", rec.Chain, fresh.line())
+		case flaky != nil && flaky.finding():
+			return fmt.Errorf("chain %s: %s", rec.Chain, flaky.short())
 		}
 		return runVerdict(rec)
 	}
@@ -171,20 +196,6 @@ func runRun(ctx context.Context, args []string) (err error) {
 	}
 	if lead != "" && rec.KeptRed == runner.KeptRedNotAsPinned {
 		rec.KeptRedNote = keptRedNotJudged(rec.KeptRedNote)
-	}
-	var life *tokenLifetime
-	var loss *sessionLoss
-	var fresh *freshRefusal
-	if !*dry {
-		life, loss = examineTokenLifetime(e, rec), examineSessionLoss(e, rec)
-		if loss == nil {
-			fresh = repeatedFreshRefusal(e, rec)
-		}
-		if loss == nil && fresh == nil {
-			if f := detectIntermittent(e, rec); f != nil && (!rec.Passed() || f.finding()) {
-				flaky = f
-			}
-		}
 	}
 	finding := rec.KeptRed == "" && (life.finding() || loss.finding() || fresh != nil || rec.Passed() && flaky != nil && flaky.finding())
 	if *quiet {
