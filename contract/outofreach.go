@@ -15,6 +15,7 @@ type OutOfReach struct {
 func (o OutOfReach) Empty() bool { return len(o.RPCs) == 0 }
 
 func ReferencedOutsideLibrary(lib *Library, cat *catalog.Catalog, onlyDomain string) OutOfReach {
+	lib = lib.canonicalIn(cat)
 	out := OutOfReach{}
 	missing := map[string]string{}
 	for _, o := range lib.Overlays {

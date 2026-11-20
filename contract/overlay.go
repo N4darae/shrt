@@ -548,6 +548,81 @@ func NewLibrary(overlays []*Overlay) *Library {
 	return lib
 }
 
+func (l *Library) canonicalIn(cat *catalog.Catalog) *Library {
+	if l == nil || cat == nil {
+		return l
+	}
+	changed := false
+	full := func(node string) string {
+		rpc, alias := SplitNode(node)
+		m, err := cat.Lookup(rpc)
+		if err != nil || m.FullName == rpc {
+			return node
+		}
+		changed = true
+		if alias != "" {
+			return m.FullName + "@" + alias
+		}
+		return m.FullName
+	}
+	ref := func(raw string) string {
+		r, err := ParseRef(raw)
+		if err != nil {
+			return raw
+		}
+		if node := full(r.Node()); node != r.Node() {
+			return node + RefSeparator + r.Path
+		}
+		return raw
+	}
+	fields := func(in map[string]*FieldContract) map[string]*FieldContract {
+		out := map[string]*FieldContract{}
+		for name, f := range in {
+			if f != nil {
+				copied := *f
+				copied.From, copied.SameAs = ref(f.From), ref(f.SameAs)
+				f = &copied
+			}
+			out[name] = f
+		}
+		return out
+	}
+	nodes := func(in []string) []string {
+		out := []string{}
+		for _, n := range in {
+			out = append(out, full(n))
+		}
+		return out
+	}
+	overlays := []*Overlay{}
+	for _, o := range l.Overlays {
+		copied := *o
+		copied.RPCs = map[string]*RPCContract{}
+		for rpc, c := range o.RPCs {
+			if c != nil {
+				cc := *c
+				cc.Needs, cc.Before, cc.Fields = nodes(c.Needs), nodes(c.Before), fields(c.Fields)
+				cc.Aliases = map[string]*AliasContract{}
+				for name, a := range c.Aliases {
+					if a != nil {
+						ac := *a
+						ac.Fields = fields(a.Fields)
+						a = &ac
+					}
+					cc.Aliases[name] = a
+				}
+				c = &cc
+			}
+			copied.RPCs[full(rpc)] = c
+		}
+		overlays = append(overlays, &copied)
+	}
+	if !changed {
+		return l
+	}
+	return NewLibrary(overlays)
+}
+
 func (l *Library) Get(rpc string) (*RPCContract, bool) {
 	if l == nil {
 		return nil, false
