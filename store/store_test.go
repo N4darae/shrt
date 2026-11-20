@@ -373,3 +373,20 @@ func TestApproveRefusesAProposalMadeAgainstAnotherSafeSpot(t *testing.T) {
 		t.Fatalf("the newer safe spot stays: %v %v", spot, err)
 	}
 }
+
+func TestASafeSpotCopiedToAnotherChainsFileIsRefused(t *testing.T) {
+	s := newStore(t)
+	if _, _, err := s.Promote(passingRun("run-1"), humanConfirmation()); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(s.SafeSpotPath("thing-flow"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(s.SafeSpotPath("thing-flow-eu"), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.LoadSafeSpot("thing-flow-eu"); !errors.Is(err, store.ErrSpotEdited) {
+		t.Fatalf("a copy is not an approval for another chain, got %v", err)
+	}
+}

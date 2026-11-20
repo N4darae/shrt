@@ -123,6 +123,10 @@ func (s *Store) LoadSafeSpot(chainName string) (*SafeSpot, error) {
 		}
 		return nil, err
 	}
+	if slug(spot.Chain) != slug(chainName) {
+		return nil, fmt.Errorf("%w: %s records chain %q, not %q, so it was copied or moved there and no one approved it for %s",
+			ErrSpotEdited, path, spot.Chain, chainName, chainName)
+	}
 	for i, st := range spot.Steps {
 		if st == nil {
 			return nil, fmt.Errorf("%w: %s: step %d is null; restore it from version control", ErrSpotEdited, path, i+1)
