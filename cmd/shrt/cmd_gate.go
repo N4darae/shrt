@@ -921,7 +921,7 @@ func runGate(ctx context.Context, args []string) error {
 	wait := fs.Duration("retry-wait", 20*time.Second, "wait before re-running a run or verify that exited 3")
 	verbose := fs.Bool("v", false, "under each failing chain, the suspect's request and every changed path; knock-on counts in the summary")
 	noSessionCheck := fs.Bool("no-session-check", false, "after a token refused early once, do not hold a fresh one to tell a restart from sessions that end early")
-	hollowBaseline := fs.String("hollow-baseline", ".shrt/hollow-baseline", "`file` for the chain hollow ratchet; empty skips it")
+	hollowBaseline := fs.String("hollow-baseline", ".shrt/hollow-baseline", "`file` for the chain hollow ratchet, relative to the repo root; empty skips it")
 	setUsage(fs, "usage: shrt gate [<chain>...] [flags]   verify each chain with a safe spot, run the rest (a fresh -var tag each), group what failed", gateExitCodes)
 	only, err := parseArgs(fs, args)
 	if err != nil {
@@ -1006,7 +1006,11 @@ func runGate(ctx context.Context, args []string) error {
 	}
 	findings := flakyFindings
 	if *hollowBaseline != "" && len(only) == 0 {
-		if f := gateHollow(ctx, *hollowBaseline); f != "" {
+		path := *hollowBaseline
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(e.cfg.Root, path)
+		}
+		if f := gateHollow(ctx, path, *hollowBaseline); f != "" {
 			findings = append(findings, f)
 		}
 	}
@@ -1619,10 +1623,10 @@ func methodName(call string) string {
 	return call[strings.LastIndex(call, "/")+1:]
 }
 
-func gateHollow(ctx context.Context, baseline string) string {
+func gateHollow(ctx context.Context, baseline, shown string) string {
 	if _, err := os.Stat(baseline); errors.Is(err, os.ErrNotExist) {
 		if os.Getenv("CI") != "" {
-			return "hollow ratchet: " + baseline + " is missing; run shrt gate once outside CI, which writes it, and commit it"
+			return "hollow ratchet: " + shown + " is missing; run shrt gate once outside CI, which writes it, and commit it"
 		}
 		out := gateExec(ctx, []string{"chain", "hollow", "-json"})
 		var rep struct {
@@ -1634,7 +1638,7 @@ func gateHollow(ctx context.Context, baseline string) string {
 		if err := os.WriteFile(baseline, []byte(fmt.Sprintf("%d\n", *rep.Reported)), 0o644); err != nil {
 			return "hollow ratchet: " + err.Error()
 		}
-		fmt.Printf("hollow ratchet: %s did not exist; wrote today's count, %d, to it: commit it\n", baseline, *rep.Reported)
+		fmt.Printf("hollow ratchet: %s did not exist; wrote today's count, %d, to it: commit it\n", shown, *rep.Reported)
 		return ""
 	}
 	out := gateExec(ctx, []string{"chain", "hollow", "-gate", "-baseline", baseline})

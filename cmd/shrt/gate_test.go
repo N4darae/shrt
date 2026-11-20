@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -177,8 +178,9 @@ func TestTheGateKeepsKeptRedAndChecksTheHollowRatchet(t *testing.T) {
 	if !strings.Contains(out, "KEPT RED   cli-unique") || exitCodeOf(err) != 1 || !strings.Contains(out, "hollow ratchet: 2 reported, worse than the baseline 0.\n") {
 		t.Fatalf("kept red is its own verdict, and a ratchet failure fails the gate with the error's first line: %v\n%s", err, out)
 	}
-	if last := f.calls[len(f.calls)-1]; strings.Join(last, " ") != "chain hollow -gate -baseline .shrt/hollow-baseline" {
-		t.Fatalf("the ratchet runs last against the baseline file: %v", last)
+	wd, _ := os.Getwd()
+	if last := f.calls[len(f.calls)-1]; strings.Join(last, " ") != "chain hollow -gate -baseline "+filepath.Join(wd, ".shrt", "hollow-baseline") {
+		t.Fatalf("the ratchet runs last against the baseline file under the repo root: %v", last)
 	}
 }
 
