@@ -106,10 +106,12 @@ func TestInitWritesACommentFreeConfigTheGateScriptAndARerunWritesNothing(t *test
 		strings.Contains(again, "shrt contract init -all") || !strings.Contains(again, "shrt doctor") {
 		t.Fatalf("a rerun claims no writes, drops the first-time next: list and still points at doctor:\n%s", again)
 	}
-	writeFile(t, ".shrt/config.yaml", "target:\n    base_url: http://127.0.0.1:1\ndescriptor:\n    file: .shrt/descriptor.binpb\n")
-	cliInit(t)
-	if raw, _ := os.ReadFile(".shrt/config.yaml"); strings.Contains(string(raw), "latency") {
-		t.Fatalf("an existing config is the user's: init must not add latency to it:\n%s", raw)
+	open := "target:\n    base_url: http://127.0.0.1:1\ndescriptor:\n    file: .shrt/descriptor.binpb\n# no auth: this service is open\n"
+	writeFile(t, ".shrt/config.yaml", open)
+	writeFile(t, ".shrt/descriptor.binpb", string(catalogtest.Descriptor()))
+	out = cliInit(t)
+	if raw, _ := os.ReadFile(".shrt/config.yaml"); string(raw) != open || !strings.Contains(out, "without auth: if calls need a login") {
+		t.Fatalf("an existing config is the user's: init must keep it as it is and only suggest the login it would guess:\n%s\n%s", raw, out)
 	}
 }
 

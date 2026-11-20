@@ -214,11 +214,15 @@ func initRepo(ctx context.Context, args []string, loginUnsent *bool) error {
 		}
 		fmt.Printf("write %s\n", loaded.Descriptor.File)
 	}
-	if loaded.Auth == nil {
-		if err := scaffoldAuth(loaded, *verbose); err != nil {
+	guess := guessedLogin(loaded)
+	if loaded.Auth == nil && wroteConfig {
+		if err := scaffoldAuth(loaded, guess, *verbose); err != nil {
 			return err
 		}
-	} else if !wroteConfig {
+	} else if loaded.Auth == nil && guess != nil {
+		fmt.Printf("keep  %s/%s without auth: if calls need a login, declare it; the descriptor suggests %s\n",
+			config.DirName, config.FileName, guess[0].Method.FullName)
+	} else if loaded.Auth != nil && !wroteConfig {
 		roles, err := addMissingRoleProfiles(loaded, cfgPath)
 		if err != nil {
 			return err
@@ -266,7 +270,7 @@ func initRepo(ctx context.Context, args []string, loginUnsent *bool) error {
 		fmt.Printf("-base-url %s was NOT applied: %s/%s already existed and still says target.base_url: %s; edit it, or pass -force-config to rebuild it\n",
 			*baseURL, config.DirName, config.FileName, loaded.Target.BaseURL)
 	}
-	if loaded.Auth == nil {
+	if loaded.Auth == nil && guess == nil {
 		fmt.Printf("declare auth: in %s/%s: nothing in the descriptor looked like a login rpc, so every authenticated call is a 401 until it exists\n",
 			config.DirName, config.FileName)
 	}
@@ -333,13 +337,20 @@ func ensureGitignore(root string, want []string) (bool, error) {
 	return true, nil
 }
 
-func scaffoldAuth(cfg *config.Config, verbose bool) error {
+func guessedLogin(cfg *config.Config) []catalog.LoginCandidate {
 	cat, err := catalog.Load(cfg.Abs(cfg.Descriptor.File))
 	if err != nil {
 		return nil
 	}
 	found := catalog.DetectLogins(cat)
 	if len(found) == 0 || found[0].Score < loginConfidence {
+		return nil
+	}
+	return found
+}
+
+func scaffoldAuth(cfg *config.Config, found []catalog.LoginCandidate, verbose bool) error {
+	if found == nil {
 		return nil
 	}
 	best := found[0]
