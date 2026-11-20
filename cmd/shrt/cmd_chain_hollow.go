@@ -77,6 +77,12 @@ func chainHollow(args []string) error {
 		if err := emitJSON(rep); err != nil {
 			return err
 		}
+		if *gate {
+			return hollowRatchet(rep, *baseline, path)
+		}
+		if rep.Unallowed > 0 {
+			return exitWith(1, "%d read step(s) passed while the response carried nothing", rep.Unallowed)
+		}
 		return nil
 	}
 	renamed := renamedChains(e)
@@ -105,6 +111,16 @@ func chainHollow(args []string) error {
 }
 
 func hollowGate(rep *hollow.Report, baselinePath, allowPath string, renamed map[string]string) error {
+	if err := hollowRatchet(rep, baselinePath, allowPath); err != nil {
+		return err
+	}
+	fmt.Printf("hollow: %d hollow read step(s) reported from %s, at the baseline (%d allowlisted, %d whose chain now asserts a data path)\n",
+		rep.Unallowed, recordsCounted(rep), rep.Allowed, rep.ChainFixed)
+	reportOrphans(rep, renamed)
+	return nil
+}
+
+func hollowRatchet(rep *hollow.Report, baselinePath, allowPath string) error {
 	want, verdict, err := store.Ratchet(baselinePath, rep.Unallowed)
 	if err != nil {
 		return err
@@ -119,9 +135,6 @@ func hollowGate(rep *hollow.Report, baselinePath, allowPath string, renamed map[
 		return exitWith(1, "hollow: %d read step(s) passed while finding nothing, better than the baseline %d — "+
 			"lower %s to %d to keep the ratchet tight", rep.Unallowed, want, baselinePath, rep.Unallowed)
 	}
-	fmt.Printf("hollow: %d hollow read step(s) reported from %s, at the baseline (%d allowlisted, %d whose chain now asserts a data path)\n",
-		rep.Unallowed, recordsCounted(rep), rep.Allowed, rep.ChainFixed)
-	reportOrphans(rep, renamed)
 	return nil
 }
 

@@ -1628,7 +1628,7 @@ func gateHollow(ctx context.Context, baseline string) string {
 		var rep struct {
 			Reported *int `json:"reported"`
 		}
-		if out.code != 0 || json.Unmarshal([]byte(out.stdout), &rep) != nil || rep.Reported == nil {
+		if out.code > 1 || json.Unmarshal([]byte(out.stdout), &rep) != nil || rep.Reported == nil {
 			return "hollow ratchet: " + gateError(out)
 		}
 		if err := os.WriteFile(baseline, []byte(fmt.Sprintf("%d\n", *rep.Reported)), 0o644); err != nil {
