@@ -134,15 +134,15 @@ func learnHeaderSecrets(redactor *pathmask.Masker, templates map[string]string, 
 				redactor.AddSecret(value)
 			}
 		}
-		if !credential {
-			continue
-		}
 		for _, ref := range chain.VarRefs(template) {
+			if !credential && !redactor.Masks(varName(ref)) {
+				continue
+			}
 			if value, err := scope.ResolveValue(ref); err == nil {
 				learnSecret(redactor, value)
 			}
 		}
-		if !readsOnlyInputs(template) {
+		if !credential || !readsOnlyInputs(template) {
 			continue
 		}
 		if value, err := scope.ResolveValue(template); err == nil {

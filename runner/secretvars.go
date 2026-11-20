@@ -53,9 +53,12 @@ func secretVar(ref, template string, open map[string]bool, redactor *pathmask.Ma
 	if strings.TrimSpace(template) == ref || !open[ref] {
 		return true
 	}
-	name := strings.TrimSuffix(strings.TrimPrefix(ref, "${vars."), "}")
-	if head, _, ok := strings.Cut(name, "."); ok {
-		name = head
-	}
+	name := varName(ref)
 	return secretHeader(name) || redactor.Masks(name)
+}
+
+func varName(ref string) string {
+	name := strings.TrimSuffix(strings.TrimPrefix(ref, "${vars."), "}")
+	head, _, _ := strings.Cut(name, ".")
+	return head
 }

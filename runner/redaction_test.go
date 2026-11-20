@@ -361,3 +361,14 @@ func TestAHiddenLargeNumberIsScrubbedWhenReused(t *testing.T) {
 		}
 	}
 }
+
+func TestAVarWithAHiddenNameIsScrubbedInAnyHeader(t *testing.T) {
+	r := bareRunner(t, redactBackend(http.StatusOK, "", ""), nil)
+	c := &chain.Chain{Name: "hdr", Vars: map[string]any{"client_secret": "cs-FAKE-9876543210", "tag": "h1"}, Steps: []*chain.Step{
+		{ID: "fetch", Call: "ThingService/Fetch", Body: map[string]any{"id": "t-1"}, Headers: map[string]string{"X-Partner": "${vars.client_secret}", "X-Tag": "${vars.tag}"}},
+	}}
+	rec := run(t, r, normalized(t, c), runner.Options{Redact: config.DefaultRedact()})
+	if strings.Contains(recordText(t, rec), "cs-FAKE-9876543210") || rec.Steps[0].Headers["X-Tag"] != "h1" {
+		t.Fatalf("a var whose name is hidden is a secret in any header; others stay in clear: %v", rec.Steps[0].Headers)
+	}
+}
