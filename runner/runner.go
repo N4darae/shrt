@@ -210,20 +210,16 @@ func withoutSecrets(secrets *pathmask.Masker, v any, path string) any {
 	return v
 }
 
-func (bs AuthBindings) learnLoginResponse(redactor *pathmask.Masker, procedure string, response any) {
-	login := false
+func (bs AuthBindings) learnResponse(redactor *pathmask.Masker, procedure string, response any) {
 	for _, b := range bs {
 		if b == nil || b.Procedure != procedure {
 			continue
 		}
-		login = true
 		if token, ok := chain.Get(response, b.TokenPath); ok && b.TokenPath != "" {
 			learnSecret(redactor, token)
 		}
 	}
-	if login {
-		learnMaskedValues(redactor, response, "")
-	}
+	learnMaskedValues(redactor, response, "")
 }
 
 func learnMaskedValues(redactor *pathmask.Masker, v any, path string) {
@@ -1550,7 +1546,7 @@ func (r *Runner) runStep(ctx context.Context, scope *chain.Scope, i int, step *c
 	if err := json.Unmarshal(populated, &sent); err != nil {
 		return fail(sr, fmt.Errorf("decode response: %w", err))
 	}
-	r.Auth.learnLoginResponse(redactor, method.Procedure(), decoded)
+	r.Auth.learnResponse(redactor, method.Procedure(), decoded)
 	sr.Response = mustJSON(redactor.Apply(decoded), canonical)
 	scope.Record(step.ID, resolved, decoded)
 	canonicalInput := func(raw []byte) ([]byte, error) { return r.Catalog.Canonicalize(method.Input(), raw) }

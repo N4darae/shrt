@@ -2,6 +2,7 @@ package runner_test
 
 import (
 	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -287,5 +288,32 @@ func TestABuildHeaderCarryingAKnownSecretIsScrubbed(t *testing.T) {
 	rec := run(t, r, testChain(), opts)
 	if strings.Contains(recordText(t, rec), "s3cret-admin") || !strings.Contains(rec.Build, "v1 dsn=postgres://staff:<redacted>@db") {
 		t.Fatalf("record build = %q: the build is kept with only the secret scrubbed", rec.Build)
+	}
+}
+
+func redactBackend(loginStatus int, loginBody, createBody string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/Login"):
+			w.WriteHeader(loginStatus)
+			_, _ = w.Write([]byte(loginBody))
+		case strings.HasSuffix(r.URL.Path, "/Create"):
+			_, _ = w.Write([]byte(createBody))
+		default:
+			_, _ = w.Write([]byte(`{"error":{"code":"OK"},"id":"t-1","name":"widget"}`))
+		}
+	}
+}
+
+func TestAValueHiddenInAnyResponseIsScrubbedWhereverItIsReused(t *testing.T) {
+	r := bareRunner(t, redactBackend(http.StatusOK, `{"error":{"code":"OK"},"access_token":"tok-FAKE-123","expires_at":"0"}`, ""), nil)
+	c := &chain.Chain{Name: "partner", Steps: []*chain.Step{
+		{ID: "partner", Call: "PartnerAuthService/Login", Body: map[string]any{"username": "partner"}},
+		{ID: "fetch", Call: "ThingService/Fetch", Body: map[string]any{"id": "${partner.access_token}"}},
+	}}
+	rec := run(t, r, normalized(t, c), runner.Options{Redact: config.DefaultRedact()})
+	if raw := recordText(t, rec); strings.Contains(raw, "tok-FAKE-123") {
+		t.Fatalf("a token hidden in a response that is not the login's is still a secret: %s", rec.Steps[1].Request)
 	}
 }
