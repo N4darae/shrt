@@ -498,3 +498,14 @@ func TestConfirmRenameFromRefusesAnythingButAPureRename(t *testing.T) {
 		})
 	}
 }
+
+func TestConfirmRenameFromAChainGivenByPathCarriesTheSafeSpotToItsName(t *testing.T) {
+	renameThingFlow(t, nil)
+	var err error
+	out := captureStdout(t, func() {
+		err = runConfirm(context.Background(), []string{".shrt/chains/cli-renamed.yaml", "-rename-from", "cli-thing-flow", "-by", "bob@example.test"})
+	})
+	if _, statErr := os.Stat(".shrt/safespots/cli-renamed.json"); err != nil || statErr != nil {
+		t.Fatalf("the safe spot lands under the chain's name, not its path: %v %v\n%s", err, statErr, out)
+	}
+}

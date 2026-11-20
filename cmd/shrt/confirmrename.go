@@ -24,12 +24,13 @@ func renameSafeSpot(e *env, to, from, by string) error {
 	if err != nil {
 		return fmt.Errorf("%w\n-rename-from records who carried the approval across the rename, under the same rule as -approve", err)
 	}
-	if from == to {
-		return fmt.Errorf("-rename-from %s names the chain itself; nothing to rename", from)
-	}
 	c, err := e.resolveChain(to)
 	if err != nil {
 		return err
+	}
+	to = c.Name
+	if from == to {
+		return fmt.Errorf("-rename-from %s names the chain itself; nothing to rename", from)
 	}
 	if old, err := chain.Resolve(e.chainsDir(), from); err == nil {
 		file := from + ".yaml"
