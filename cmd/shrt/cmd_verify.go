@@ -206,7 +206,11 @@ func (v *verification) replay(ctx context.Context) error {
 		}
 		return err
 	}
-	opts := runner.Options{Vars: c.CoerceVars(v.vars), Volatile: e.cfg.Volatile, Redact: e.cfg.Redact, Build: v.build, KeepGoing: true}
+	supplied := c.CoerceVars(v.vars)
+	if err := checkUnusedVars(c, v.vars, supplied); err != nil {
+		return err
+	}
+	opts := runner.Options{Vars: supplied, Volatile: e.cfg.Volatile, Redact: e.cfg.Redact, Build: v.build, KeepGoing: true}
 	rec, err := executeChain(ctx, e, c, withLatency(opts, latencyPolicy(e), v.spot), true)
 	if err != nil {
 		return err

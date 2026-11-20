@@ -56,3 +56,24 @@ steps:
 		}
 	}
 }
+
+func TestVerifyRefusesAMistypedVarAsRunDoes(t *testing.T) {
+	verTServe(t, func(w http.ResponseWriter, r *http.Request) { verTWrite(w, verTOK("id", "thing-1", "name", "widget")) }, false, `apiVersion: shrt/v1
+name: labelled
+vars:
+    label: widget
+steps:
+    - id: create
+      call: ThingService/Create
+      body: {name: "${vars.label}"}
+      expect:
+          - path: error.code
+            equals: OK
+`)
+	verTApprove(t, "labelled")
+	for _, cmd := range []string{"run", "verify"} {
+		if out, code := verTShrt(t, cmd, "labelled", "-quiet", "-var", "lable=gizmo"); code != 1 || !strings.Contains(out, "looks mistyped") {
+			t.Errorf("%s refuses a mistyped -var, got exit %d:\n%s", cmd, code, out)
+		}
+	}
+}
