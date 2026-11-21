@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"reflect"
@@ -1629,15 +1630,12 @@ func (r *Runner) runStep(ctx context.Context, scope *chain.Scope, i int, step *c
 
 	if len(step.Export) > 0 {
 		sr.Exported = map[string]any{}
-		for name, path := range step.Export {
+		missing := []string{}
+		for _, name := range slices.Sorted(maps.Keys(step.Export)) {
+			path := step.Export[name]
 			v, ok := chain.Get(decoded, path)
 			if !ok {
-				missing := fmt.Sprintf("export %q: path %q missing in response%s", name, path, chain.NearResponsePath(method, path))
-				if sr.AssertionFailed() {
-					missing = failedExpectations(sr) + "; " + missing
-				}
-				sr.Status = StatusFailed
-				sr.Error = missing
+				missing = append(missing, fmt.Sprintf("export %q: path %q missing in response%s", name, path, chain.NearResponsePath(method, path)))
 				continue
 			}
 			scope.Exports[name] = v
@@ -1647,6 +1645,13 @@ func (r *Runner) runStep(ctx context.Context, scope *chain.Scope, i int, step *c
 				continue
 			}
 			sr.Exported[name] = v
+		}
+		if len(missing) > 0 {
+			if sr.AssertionFailed() {
+				missing = append([]string{failedExpectations(sr)}, missing...)
+			}
+			sr.Status = StatusFailed
+			sr.Error = strings.Join(missing, "; ")
 		}
 	}
 	return sr
