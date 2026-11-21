@@ -11,10 +11,11 @@ import (
 )
 
 type idPair struct {
-	step string
-	path string
-	want any
-	got  any
+	step     string
+	path     string
+	want     any
+	got      any
+	unproven bool
 }
 
 func collectIDPairs(step string, want, got any, path string, mask *pathmask.Masker, out *[]idPair) {
@@ -39,14 +40,38 @@ func collectIDPairs(step string, want, got any, path string, mask *pathmask.Mask
 		if !ok {
 			return
 		}
+		key := itemKey(w, g)
+		kept := key != "" && keptKey(w, g, key)
 		for i := range min(len(w), len(g)) {
-			collectIDPairs(step, w[i], g[i], pathmask.Join(path, pathmask.IndexKey(i)), mask, out)
+			at := pathmask.Join(path, pathmask.IndexKey(i))
+			if kept {
+				k := pathmask.Join(at, key)
+				wv, gv := w[i].(map[string]any)[key], g[i].(map[string]any)[key]
+				if !sameScalar(wv, gv) && !mask.Masks(k) && renameable(k, wv, gv) {
+					*out = append(*out, idPair{step: step, path: k, want: wv, got: gv, unproven: true})
+					continue
+				}
+			}
+			collectIDPairs(step, w[i], g[i], at, mask, out)
 		}
 	default:
 		if renameable(path, want, got) {
 			*out = append(*out, idPair{step: step, path: path, want: want, got: got})
 		}
 	}
+}
+
+func keptKey(want, got []any, key string) bool {
+	was := map[string]bool{}
+	for _, it := range want {
+		was[keyOf(it, key, nil)] = true
+	}
+	for _, it := range got {
+		if was[keyOf(it, key, nil)] {
+			return true
+		}
+	}
+	return false
 }
 
 func renameable(path string, want, got any) bool {
@@ -81,8 +106,20 @@ func renamingViolations(pairs []idPair) []Change {
 	forward := map[string]idPair{}
 	reverse := map[string]idPair{}
 	out := []Change{}
+	proven := map[string]bool{}
+	for _, p := range pairs {
+		if !p.unproven {
+			proven[idKey(p.want)+" "+idKey(p.got)] = true
+		}
+	}
 	for _, p := range pairs {
 		w, g := idKey(p.want), idKey(p.got)
+		if p.unproven && !proven[w+" "+g] {
+			out = append(out, Change{Step: p.step, Path: p.path, Kind: KindChanged, Want: p.want, Got: p.got,
+				Detail: fmt.Sprintf("%s: other items of this list kept their ids and no other step has %v become %v, so this is another item",
+					inconsistentID, p.want, p.got)})
+			continue
+		}
 		if first, ok := forward[w]; ok && idKey(first.got) != g {
 			out = append(out, Change{Step: p.step, Path: p.path, Kind: KindChanged, Want: first.got, Got: p.got,
 				Detail: fmt.Sprintf("an id, but not renamed consistently: the safe spot's %v became %v at %s %s and %v here, "+

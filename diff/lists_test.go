@@ -381,3 +381,27 @@ func TestAListWhoseMembershipChangedNamesTheItemsAndTheStepsThatMadeThem(t *test
 		t.Errorf("no positional line compares the nested lists of unrelated items:\n%s", text)
 	}
 }
+
+func TestAListWhoseItemsWereReplacedAtTheSameLengthIsDrift(t *testing.T) {
+	spot := spotOf(nil, step("list_plans", `{"plans":[{"id":"plan-basic","price":"10"},{"id":"plan-pro","price":"10"}]}`))
+	for _, plans := range []string{`{"id":"plan-pro","price":"10"},{"id":"plan-gold","price":"10"}`, `{"id":"plan-gold","price":"10"},{"id":"plan-pro","price":"10"}`} {
+		rep := diff.Compare(spot, recOf(step("list_plans", `{"plans":[`+plans+`]}`)))
+		if text := rep.Text(); rep.Clean() || !strings.Contains(text, "dropped plan-basic") || !strings.Contains(text, "added plan-gold") {
+			t.Errorf("plan-pro kept its id, and nothing else made plan-gold a rename of plan-basic:\n%s", text)
+		}
+	}
+	spot = spotOf(nil, step("make_plan", `{"plan":{"id":"plan-aaaa1111"}}`), step("list_plans", `{"plans":[{"id":"plan-pro"},{"id":"plan-aaaa1111"}]}`))
+	rec := recOf(step("make_plan", `{"plan":{"id":"plan-bbbb2222"}}`), step("list_plans", `{"plans":[{"id":"plan-pro"},{"id":"plan-bbbb2222"}]}`))
+	if rep := diff.Compare(spot, rec); !rep.Clean() {
+		t.Errorf("the plan this run made is listed beside the one that kept its id:\n%s", rep.Text())
+	}
+}
+
+func TestADroppedItemIsNamedByItsIdAndTheItemLeftIsComparedWithItself(t *testing.T) {
+	spot := spotOf(nil, step("list_plans", `{"plans":[{"id":"plan-basic","price":"10"},{"id":"plan-pro","price":"20"}]}`))
+	rec := recOf(step("list_plans", `{"plans":[{"id":"plan-pro","price":"10"}]}`))
+	text := diff.Compare(spot, rec).Text()
+	if !strings.Contains(text, "dropped plan-basic") || !strings.Contains(text, "plans.0.price want=20 got=10") {
+		t.Fatalf("plan-basic was dropped and plan-pro's price went from 20 to 10:\n%s", text)
+	}
+}

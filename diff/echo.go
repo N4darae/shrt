@@ -23,7 +23,7 @@ func idRenames(pairs []idPair) [][2]string {
 	for _, p := range pairs {
 		w, okW := p.want.(string)
 		g, okG := p.got.(string)
-		if !okW || !okG {
+		if !okW || !okG || p.unproven {
 			continue
 		}
 		if _, ok := forward[w]; ok {
