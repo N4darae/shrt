@@ -3,6 +3,8 @@ package catalog
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
@@ -79,8 +81,8 @@ func walkValue(fd protoreflect.FieldDescriptor, v any, at string) string {
 		if !ok {
 			return ""
 		}
-		for key, inner := range m {
-			if hint := walkSingle(fd.MapValue(), inner, at+"."+key); hint != "" {
+		for _, key := range slices.Sorted(maps.Keys(m)) {
+			if hint := walkSingle(fd.MapValue(), m[key], at+"."+key); hint != "" {
 				return hint
 			}
 		}

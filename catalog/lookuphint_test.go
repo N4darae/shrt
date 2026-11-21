@@ -33,3 +33,17 @@ func TestLookupDoesNotSuggestAnRpcWhoseOwnNameIsNotClose(t *testing.T) {
 		t.Fatalf("a long shared prefix does not make Delete close to Create, got %v", err)
 	}
 }
+
+func TestAValidationHintNamesTheFirstBadMapEntryByKey(t *testing.T) {
+	cat := catalogtest.Rich()
+	m, err := cat.Lookup("OrderService/PlaceOrder")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := []byte(`{"lines_by_id":{"a":{"nmae":"x"},"b":{"titel":"y"},"c":{"nme":"z"}}}`)
+	for range 50 {
+		if got := cat.ValidateInput(m, body).Error(); !strings.Contains(got, `"lines_by_id.a.nmae" is not a field`) {
+			t.Fatalf("the hint names the same field as the error: %s", got)
+		}
+	}
+}
