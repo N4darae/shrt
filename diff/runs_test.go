@@ -261,3 +261,19 @@ func TestAFailureDifferingOnlyByTheIdsEachRunGeneratedIsTheSame(t *testing.T) {
 		t.Fatal("the same failure with each run's own ids fails alike; a got that is not the other run's renamed id does not")
 	}
 }
+
+func TestRunDiffMasksVarsOfEqualLengthInNameOrder(t *testing.T) {
+	run := func(id, sku, tag string) *runner.Record {
+		return &runner.Record{Chain: "c", RunID: id, Status: runner.StatusPassed,
+			Vars: map[string]any{"sku": sku, "tag": tag},
+			Steps: []*runner.StepRecord{{Index: 1, ID: "get", Call: "ThingService/Fetch", Status: runner.StatusPassed,
+				Response: json.RawMessage(`{"label":"` + sku + `-red"}`)}}}
+	}
+	a := run("20261001T000000Z-aaaaaaaa", "sku-1234", "1234-red")
+	b := run("20261002T000000Z-bbbbbbbb", "sku-9999", "9999-red")
+	for range 50 {
+		if text := diff.CompareRunsSkipping(a, b, nil, diff.Fixtures{}).Text(); !strings.Contains(text, "label a=${vars.sku}-red b=${vars.sku}-red") {
+			t.Fatalf("equal-length vars are masked in name order:\n%s", text)
+		}
+	}
+}

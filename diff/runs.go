@@ -749,7 +749,12 @@ func maskVarValues(vars map[string]any, text string) string {
 			names = append(names, name)
 		}
 	}
-	sort.Slice(names, func(i, j int) bool { return len(fmt.Sprint(vars[names[i]])) > len(fmt.Sprint(vars[names[j]])) })
+	sort.Slice(names, func(i, j int) bool {
+		if a, b := len(fmt.Sprint(vars[names[i]])), len(fmt.Sprint(vars[names[j]])); a != b {
+			return a > b
+		}
+		return names[i] < names[j]
+	})
 	for _, name := range names {
 		text = strings.ReplaceAll(text, fmt.Sprint(vars[name]), "${vars."+name+"}")
 	}
