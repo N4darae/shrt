@@ -913,3 +913,26 @@ func TestDescribeMarksADeprecatedMethod(t *testing.T) {
 		t.Fatalf("describe marks a deprecated field:\n%s", text)
 	}
 }
+
+func TestHeaderRefErrorsLintInHeaderNameOrder(t *testing.T) {
+	cat := catalogtest.New()
+	for range 20 {
+		c := &chain.Chain{Name: "h", Steps: []*chain.Step{{
+			ID: "create", Call: "ThingService/Create", Body: map[string]any{"name": "w"},
+			Headers: map[string]string{"X-A": "${nope_a.id}", "X-B": "${nope_b.id}", "X-C": "${nope_c.id}", "X-D": "${nope_d.id}"},
+			Expect:  []chain.Expectation{{Path: "name", Equals: "w"}},
+		}}}
+		if err := c.Normalize(); err != nil {
+			t.Fatal(err)
+		}
+		var order []string
+		for _, is := range chain.Lint(c, cat) {
+			if is.IsError() {
+				order = append(order, strings.Fields(is.Message)[0])
+			}
+		}
+		if got := strings.Join(order, " "); got != "${nope_a.id} ${nope_b.id} ${nope_c.id} ${nope_d.id}" {
+			t.Fatalf("header ref errors come in header name order, got %s", got)
+		}
+	}
+}

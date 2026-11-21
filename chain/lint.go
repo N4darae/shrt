@@ -3,6 +3,7 @@ package chain
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -717,8 +718,8 @@ func responseRefProblem(r Ref, responses map[string]*catalog.Method) (string, bo
 
 func headerValues(in map[string]string) []any {
 	out := make([]any, 0, len(in))
-	for _, v := range in {
-		out = append(out, v)
+	for _, k := range slices.Sorted(maps.Keys(in)) {
+		out = append(out, in[k])
 	}
 	return out
 }
