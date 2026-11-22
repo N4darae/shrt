@@ -240,7 +240,15 @@ func TestSlice(t *testing.T) {
 	withConfirmRefused.Steps[8].Expect = []chain.Expectation{{Path: "status.code", NotEqual: "SUCCESS"}}
 	symmetric := steps("orders", productsAndStock("5", "10", "1")...)
 	symmetric.Steps = append(symmetric.Steps, order("create_order", line("create_product", "2"), line("create_product_2", "3")))
+	listed := steps("listing", st("create_product", "ProductService/CreateProduct", map[string]any{"sku": "SKU-1"}),
+		st("list_products", "ProductService/ListProducts", map[string]any{"sku_prefix": "${create_product.product.sku}"}))
+	listed.Unordered, listed.Volatile, listed.Redact = []string{"products"}, []string{"products.updated_at"}, []string{"token"}
 	cases := []sliceCase{
+		{name: "chain-level path lists", c: listed, target: "list_products", kept: "create_product,list_products", check: func(t *testing.T, res *chain.SliceResult) {
+			if got := fmt.Sprint(res.Chain.Unordered, res.Chain.Volatile, res.Chain.Redact); got != "[products] [products.updated_at] [token]" {
+				t.Errorf("the slice keeps unordered, volatile and redact: %s", got)
+			}
+		}},
 		{name: "exports and expectation references", c: sliceFixture(), target: "fetch_deal", kept: "create_book,create_deal,fetch_deal", check: func(t *testing.T, res *chain.SliceResult) {
 			if _, ok := res.Chain.Vars["unused"]; ok || res.Chain.Vars["tag"] == nil {
 				t.Errorf("only the vars a kept step reads survive: %v", res.Chain.Vars)

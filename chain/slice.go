@@ -346,6 +346,7 @@ func Slice(c *Chain, target string, opts SliceOptions) (*SliceResult, error) {
 		APIVersion:  APIVersion,
 		Name:        name,
 		Description: "",
+		Unordered:   append([]string{}, c.Unordered...),
 		Volatile:    append([]string{}, c.Volatile...),
 		Redact:      append([]string{}, c.Redact...),
 	}
