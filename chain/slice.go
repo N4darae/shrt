@@ -354,7 +354,7 @@ func Slice(c *Chain, target string, opts SliceOptions) (*SliceResult, error) {
 	for _, i := range order {
 		st := copyStep(c.Steps[i])
 		if st.ID != target && opts.Relax != nil {
-			res.Relaxed = append(res.Relaxed, relaxStep(st, opts.Relax(st.ID))...)
+			res.Relaxed = append(res.Relaxed, relaxStep(st, opts.Relax(st.ID), c.KeptRed)...)
 		}
 		out.Steps = append(out.Steps, st)
 		kept[c.Steps[i].ID] = true

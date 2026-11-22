@@ -2,10 +2,13 @@ package chain
 
 import (
 	"fmt"
+	"slices"
 	"strings"
+
+	"github.com/N4darae/shrt/namecase"
 )
 
-func relaxStep(st *Step, results []ExpectResult) []Relaxed {
+func relaxStep(st *Step, results []ExpectResult, pins []Pin) []Relaxed {
 	if len(results) == 0 || len(st.Expect) == 0 {
 		return nil
 	}
@@ -32,7 +35,8 @@ func relaxStep(st *Step, results []ExpectResult) []Relaxed {
 	out := []Relaxed{}
 	kept := make([]Expectation, 0, len(st.Expect))
 	for i, e := range st.Expect {
-		if r, bad := failed(i, e); bad {
+		pinned := slices.ContainsFunc(pins, func(k Pin) bool { return k.Step == st.ID && namecase.Equal(k.Path, e.Path) })
+		if r, bad := failed(i, e); bad && !pinned {
 			out = append(out, Relaxed{Step: st.ID, Path: r.Path, Rule: r.Rule, Want: r.Want, Got: r.Got})
 			continue
 		}

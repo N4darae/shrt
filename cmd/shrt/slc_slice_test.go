@@ -303,6 +303,17 @@ func TestSliceCases(t *testing.T) {
 				}
 				slcMustRun(t, "two-red", "-var", "tag=T10")
 			}},
+		{name: "a slice of a pinned chain keeps the pinned expectation it carries", setup: func(t *testing.T) {
+			twoLineWorkspace(t)
+			writeFile(t, ".shrt/chains/cli-two-lines.yaml", twoLineDefectChain+"kept_red:\n    - step: fetch\n      path: name\n")
+			slcRunAny("cli-two-lines", "-var", "tag=T12")
+		}, args: []string{"cli-two-lines", "-step", "fetch_again", "-run", "latest", "-write"}, want: []string{"kept_red: carries all 1 pin(s)"}, not: []string{"fetch name equals"},
+			check: func(t *testing.T, _ string) {
+				c, _ := slcSteps(t, ".shrt/chains/cli-two-lines-slice-fetch_again.yaml")
+				if fetch, _ := c.Step("fetch"); keptRedPaths(c) != "fetch:name" || len(fetch.Expect) != 2 {
+					t.Fatalf("pins %s, fetch expects %+v", keptRedPaths(c), fetch.Expect)
+				}
+			}},
 		{name: "-kept-red=other pins more steps of the same defect", setup: twoLineWorkspace, red: true,
 			args: []string{"cli-two-lines", "-step", "fetch_again", "-kept-red=other", "-write", ".shrt/chains/two-more.yaml"},
 			check: func(t *testing.T, _ string) {
