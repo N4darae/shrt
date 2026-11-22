@@ -2,6 +2,8 @@ package contract
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
@@ -75,8 +77,8 @@ func (p *Plan) rewireProducers(step *chain.Step, producers map[string][]string, 
 	walk = func(v any, item int) any {
 		switch t := v.(type) {
 		case map[string]any:
-			for k, x := range t {
-				t[k] = walk(x, item)
+			for _, k := range slices.Sorted(maps.Keys(t)) {
+				t[k] = walk(t[k], item)
 			}
 		case []any:
 			for i, x := range t {
