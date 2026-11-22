@@ -64,3 +64,35 @@ func TestPlanOfAServerStreamingRPCSaysInOneGapLineThatOnlyItsFirstMessageIsRead(
 		}
 	}
 }
+
+func TestQualityCountsAFieldCheckedWhenAnyAliasSaysSo(t *testing.T) {
+	o, err := contract.LoadOverlayBytes("orders.yaml", []byte(`apiVersion: shrt/contract/v1
+domain: orders
+rpcs:
+    shop.orders.v1.OrderService/CreateOrder:
+        summary: places an order
+    shop.orders.v1.OrderService/CancelOrder:
+        summary: cancels an order
+        aliases:
+            a:
+                fields:
+                    id_order:
+                        from: shop.orders.v1.OrderService/CreateOrder->order.id_order
+            b:
+                fields:
+                    id_order:
+                        from: shop.orders.v1.OrderService/CreateOrder->order.id_order
+                        checked_by: app_lookup
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lib := contract.NewLibrary([]*contract.Overlay{o})
+	for range 50 {
+		for _, row := range contract.Measure(lib, catalogtest.Shop(), "orders").RPCs {
+			if row.RPC == "shop.orders.v1.OrderService/CancelOrder" && len(row.UncheckedIDs) > 0 {
+				t.Fatalf("alias b says how id_order is checked, so it is not unchecked: %v", row.UncheckedIDs)
+			}
+		}
+	}
+}

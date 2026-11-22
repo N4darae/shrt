@@ -2,6 +2,8 @@ package contract
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -493,7 +495,8 @@ func effectiveFields(c *RPCContract) map[string]*FieldContract {
 			out[name] = f
 		}
 	}
-	for _, alias := range c.Aliases {
+	for _, key := range slices.Sorted(maps.Keys(c.Aliases)) {
+		alias := c.Aliases[key]
 		if alias == nil {
 			continue
 		}
@@ -501,7 +504,7 @@ func effectiveFields(c *RPCContract) map[string]*FieldContract {
 			if f == nil {
 				continue
 			}
-			if prior, ok := out[name]; ok && hasValueSource(prior) {
+			if prior, ok := out[name]; ok && hasValueSource(prior) && (prior.CheckedBy != "" || f.CheckedBy == "") {
 				continue
 			}
 			out[name] = f
