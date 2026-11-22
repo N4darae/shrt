@@ -286,7 +286,7 @@ Produced by resolving each form against a fixture scope:
 | `call` | string | + | The login rpc. |
 | `body` | map string → any | + | Its request body. `${env.X}` for credentials, never a literal; only `${env.*}`, `${uuid}` and clock forms resolve here. |
 | `token_path` | string | + | Response path holding the token. |
-| `expires_path` | string |  | Response path holding the expiry. Without it the token is refreshed only on a 401. |
+| `expires_path` | string |  | Response path holding the expiry: a unix time, or a lifetime in seconds (`expires_in: 3600`). Without it the token is refreshed only on a 401. |
 | `header` | string |  | Defaults to `Authorization`. |
 | `scheme` | string |  | Defaults to `Bearer`. |
 | `skip_calls` | list of string |  | Calls that carry no token. Read only at the top level of `auth:`. |

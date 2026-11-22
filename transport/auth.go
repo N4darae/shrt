@@ -224,13 +224,23 @@ func (s *LoginTokenSource) login(ctx context.Context) (string, error) {
 	s.sentAt = sentAt
 	s.fromCache, s.accepted = false, false
 	if s.spec.ExpiresPath != "" {
-		if unix, ok := lookupInt(payload, s.spec.ExpiresPath); ok && unix > 0 {
-			s.expiresAt = time.Unix(unix, 0)
+		if n, ok := lookupInt(payload, s.spec.ExpiresPath); ok {
+			s.expiresAt = Expiry(n, s.issuedAt)
 		}
 	}
 	s.logins++
 	s.writeCache(cachedToken{Token: s.token, ExpiresAt: s.expiresAt, IssuedAt: s.issuedAt, SentAt: s.sentAt})
 	return token, nil
+}
+
+func Expiry(n int64, issued time.Time) time.Time {
+	switch {
+	case n <= 0:
+		return time.Time{}
+	case n < 1e9:
+		return issued.Add(time.Duration(n) * time.Second).Truncate(time.Second)
+	}
+	return time.Unix(n, 0)
 }
 
 type AuthProfile struct {

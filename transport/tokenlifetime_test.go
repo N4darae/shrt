@@ -90,3 +90,27 @@ func TestStatedLifetimePicksTheRoundFigureTheLoginWindowAllows(t *testing.T) {
 		}
 	}
 }
+
+func TestAnExpiresInLifetimeKeepsTheTokenForItsLifetime(t *testing.T) {
+	logins := 0
+	src := transport.NewLoginTokenSource(transport.AuthSpec{
+		Procedure:   "/shrt.test.v1.AuthService/Login",
+		Body:        func() ([]byte, error) { return []byte(`{"username":"staff"}`), nil },
+		TokenPath:   "access_token",
+		ExpiresPath: "expires_in",
+	}, func(ctx context.Context, call *transport.Call) (*transport.Result, error) {
+		logins++
+		return &transport.Result{Status: 200, Body: []byte(`{"access_token":"tok-FAKE","expires_in":3600}`)}, nil
+	})
+	for range 3 {
+		if _, err := src.Token(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if logins != 1 {
+		t.Fatalf("expires_in 3600 is a lifetime, so one login serves three calls, got %d logins", logins)
+	}
+	if at := transport.Expiry(1893456000, time.Time{}); !at.Equal(time.Unix(1893456000, 0)) {
+		t.Fatalf("a unix time stays a unix time, got %v", at)
+	}
+}

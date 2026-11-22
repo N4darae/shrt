@@ -343,12 +343,10 @@ func expiryOf(response any, path string) time.Time {
 	}
 	switch t := v.(type) {
 	case float64:
-		if t > 0 {
-			return time.Unix(int64(t), 0)
-		}
+		return transport.Expiry(int64(t), time.Now())
 	case string:
-		if n, err := strconv.ParseInt(t, 10, 64); err == nil && n > 0 {
-			return time.Unix(n, 0)
+		if n, err := strconv.ParseInt(t, 10, 64); err == nil {
+			return transport.Expiry(n, time.Now())
 		}
 	}
 	return time.Time{}
