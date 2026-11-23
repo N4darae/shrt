@@ -1,6 +1,7 @@
 package contract_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/N4darae/shrt/catalog/catalogtest"
@@ -34,6 +35,26 @@ func TestPlanSetsABoolValueFieldFromItsValue(t *testing.T) {
 	for _, i := range chain.Lint(p.Chain, cat) {
 		if i.Severity == chain.SeverityError && i.Step == "place_order" {
 			t.Errorf("chain lint error: [%s] %s", i.Step, i.Message)
+		}
+	}
+}
+
+func TestContractLintRejectsAValueItsFieldCannotHold(t *testing.T) {
+	cat := catalogtest.Rich()
+	for field, bad := range map[string]bool{
+		`first_line.qty: {value: abc}`:         true,
+		`flagged: {value: "yes"}`:              true,
+		`first_line.qty: {value: "7"}`:         false,
+		`flagged: {value: "true"}`:             false,
+		`first_line.qty: {value: "${vars.n}"}`: false,
+	} {
+		issues := contract.LintLibrary(richOrderWith(t, field), cat)
+		found := false
+		for _, i := range issues {
+			found = found || (i.Severity == contract.SeverityError && strings.Contains(i.Message, "cannot be sent"))
+		}
+		if found != bad {
+			t.Errorf("%s: want an error %v, got %v", field, bad, issues)
 		}
 	}
 }

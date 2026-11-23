@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -9,6 +10,9 @@ import (
 
 	"github.com/N4darae/shrt/catalog"
 	"github.com/N4darae/shrt/chain"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/dynamicpb"
 )
 
 type Issue struct {
@@ -220,6 +224,9 @@ func lintFieldMap(domain, rpc, label string, fields map[string]*FieldContract, i
 			add(SeverityError, qualified, "%s", problem)
 			continue
 		}
+		if err := valueProblem(cat, rpc, name, f.Value); err != nil {
+			add(SeverityError, qualified, "value %q cannot be sent: %v", f.Value, err)
+		}
 		if f.CheckedBy != "" && !validCheckedBy[f.CheckedBy] && !IsTodo(f.CheckedBy) {
 			add(SeverityError, qualified, "checked_by must be %s, %s or %s, got %q",
 				CheckedByFK, CheckedByAppLookup, CheckedByNone, f.CheckedBy)
@@ -253,6 +260,34 @@ func lintFieldMap(domain, rpc, label string, fields map[string]*FieldContract, i
 		issues = append(issues, lintAliasDeclared(domain, rpc, qualified, ref.RPC, ref.Alias, lib, cat)...)
 	}
 	return issues
+}
+
+func valueProblem(cat *catalog.Catalog, rpc, name, value string) error {
+	m, err := cat.Lookup(rpc)
+	if value == "" || chain.HasReference(value) || err != nil {
+		return nil
+	}
+	md, fd := m.Input(), protoreflect.FieldDescriptor(nil)
+	for _, seg := range chain.SplitPath(stripIndexes(name)) {
+		if md == nil {
+			return nil
+		}
+		if fd = md.Fields().ByName(protoreflect.Name(seg)); fd == nil {
+			fd = md.Fields().ByJSONName(seg)
+		}
+		if fd == nil {
+			return nil
+		}
+		md = fd.Message()
+	}
+	if fd == nil || fd.IsList() || fd.IsMap() {
+		return nil
+	}
+	raw, err := json.Marshal(map[string]any{string(fd.Name()): typedValue(value, catalog.DescribeMessage(m.Input()), name)})
+	if err != nil {
+		return err
+	}
+	return protojson.Unmarshal(raw, dynamicpb.NewMessage(fd.ContainingMessage()))
 }
 
 func lintOneOf(domain, rpc string, c *RPCContract) []Issue {
