@@ -223,9 +223,15 @@ func (p *Plan) probeBoundaries(lib *Library, isTarget func(*chain.Step) bool) {
 					}
 				}
 			}
+			max, capped := statedNumericMaximum(lib, rpc, c, f.Name)
+			inRange := func(n int64) bool { return (!stated || n >= min) && (!capped || n <= max) }
 			if inc := rules.increase[rpc]; quantity && inc != nil && inc.qtyField == f.Name {
-				ids := []string{}
+				ids, qs := []string{}, []int64{}
 				for _, q := range largeQuantities {
+					if !inRange(q) {
+						continue
+					}
+					qs = append(qs, q)
 					large := p.probeCopy(lib, st, fmt.Sprintf("%s_large_%d", f.Name, q))
 					large.Body[key] = strconv.FormatInt(q, 10)
 					renameStepRefs(large, st.ID, large.ID)
@@ -233,11 +239,13 @@ func (p *Plan) probeBoundaries(lib *Library, isTarget func(*chain.Step) bool) {
 					p.Chain.Steps = append(p.Chain.Steps, large)
 					ids = append(ids, large.ID)
 				}
-				said = append(said, fmt.Sprintf("%s (%s = %s, an addition the fixtures' small quantities never make, so a cap or "+
-					"overflow on it shows in %s, asserted as the level before plus %s)", strings.Join(ids, ", "), f.Name,
-					joinInts(largeQuantities), inc.moved, f.Name))
+				if len(ids) > 0 {
+					said = append(said, fmt.Sprintf("%s (%s = %s, an addition the fixtures' small quantities never make, so a cap or "+
+						"overflow on it shows in %s, asserted as the level before plus %s)", strings.Join(ids, ", "), f.Name,
+						joinInts(qs), inc.moved, f.Name))
+				}
 				quantity = false
-			} else if !quantity {
+			} else if !quantity && inRange(largeValue) {
 				large := p.probeCopy(lib, st, f.Name+"_large")
 				large.Body[key] = strconv.Itoa(largeValue)
 				renameStepRefs(large, st.ID, large.ID)

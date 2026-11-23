@@ -5,6 +5,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/N4darae/shrt/catalog/catalogtest"
+	"github.com/N4darae/shrt/contract"
 )
 
 func TestPlanGivesTheSecondProducerAPriceOfAnotherMagnitudeAndAssertsItIsStored(t *testing.T) {
@@ -59,6 +62,39 @@ func TestPlanForAQuantityWithAStatedMinimumRefusesZeroAndProvesStockUnchanged(t 
 		"${get_product_before_add_stock_qty_below_min.product.qty_on_hand}")
 	if _, ok := p.Chain.Step("add_stock_qty_large"); ok {
 		t.Fatalf("a quantity is not probed large: a large quantity runs into stock rules, not arithmetic:\n%s", text)
+	}
+}
+
+func TestPlanProbesNoMagnitudeItsContractRefuses(t *testing.T) {
+	for _, when := range []string{"price_minor is less than 20000", "price_minor is more than 100"} {
+		p := planWithEnvelope(t, shopCreateProduct, catalogtest.Shop(), `apiVersion: shrt/contract/v1
+domain: catalog
+rpcs:
+    shop.catalog.v1.ProductService/CreateProduct:
+        summary: adds a product
+        required: [sku]
+        fields:
+            sku: {value: SKU-1}
+            price_minor: {value: "50"}
+        failures:
+            - connect_code: invalid_argument
+              reason: BAD_PRICE
+              field: price_minor
+              when: `+when+`
+        status: draft
+`)
+		if st, ok := p.Chain.Step("create_product_price_minor_large"); ok {
+			t.Errorf("when %s, 12345 is refused, but %s sends it expecting success", when, st.ID)
+		}
+	}
+	p, text := shopDemoMutated(t, contract.PlanOptions{}, func(rpcs map[string]*contract.RPCContract) {
+		if c := rpcs[shopAddStock]; c != nil {
+			c.Fields["qty"].Note = "at most 5000 per call"
+		}
+	}, "AddStock")
+	planStep(t, p, "add_stock_qty_large_1250")
+	if _, ok := p.Chain.Step("add_stock_qty_large_12345"); ok {
+		t.Fatalf("qty is at most 5000, so 12345 is not added expecting success:\n%s", text)
 	}
 }
 
