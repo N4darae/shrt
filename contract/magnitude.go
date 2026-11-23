@@ -3,6 +3,7 @@ package contract
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -140,11 +141,50 @@ func statedMinimum(lib *Library, rpc string, c *RPCContract, name string) (int64
 		}
 	}
 	if fc := c.Fields[name]; fc != nil {
-		if n, ok := parseMinimum(fc.Note); ok {
+		if n, ok := noteMinimum(fc.Note); ok {
 			return n, nil, true
 		}
 	}
 	return 0, nil, false
+}
+
+var (
+	noteBound   = regexp.MustCompile(`(?i)\b(not\s+(?:be\s+)?|no\s+|never\s+(?:be\s+)?)?(at least|minimum(?: is| of)?|at most|up to|maximum(?: is| of)?|exceeds?|less than|below|under|fewer than|more than|greater than|above|over)\s+(\d+)`)
+	refusalNote = regexp.MustCompile(`(?i)\b(?:refused|rejected|invalid)\b`)
+)
+
+func noteBounds(note string) (mins, maxes []int64) {
+	for _, m := range noteBound.FindAllStringSubmatchIndex(note, -1) {
+		n, err := strconv.ParseInt(note[m[6]:m[7]], 10, 64)
+		if err != nil || lengthUnit.MatchString(note[m[1]:]) {
+			continue
+		}
+		negated, word := m[2] >= 0, "|"+strings.ToLower(note[m[4]:m[5]])+"|"
+		switch {
+		case word == "|at least|" || strings.HasPrefix(word, "|minimum"):
+			mins = append(mins, n)
+		case strings.Contains("|less than|below|under|fewer than|", word) && negated:
+			mins = append(mins, n)
+		case strings.Contains("|less than|below|under|fewer than|", word):
+			maxes = append(maxes, n-1)
+		case strings.Contains("|more than|greater than|above|over|", word) && !negated:
+			mins = append(mins, n+1)
+		default:
+			maxes = append(maxes, n)
+		}
+	}
+	return mins, maxes
+}
+
+func noteMinimum(note string) (int64, bool) {
+	if positiveOnly.MatchString(note) || refusalNote.MatchString(note) {
+		return parseMinimum(note)
+	}
+	mins, _ := noteBounds(note)
+	if len(mins) == 0 {
+		return 0, false
+	}
+	return slices.Max(mins), true
 }
 
 var largeQuantities = []int64{1250, largeValue}
@@ -545,21 +585,25 @@ func statedNumericMaximum(lib *Library, rpc string, c *RPCContract, name string)
 			texts = append(texts, f.When)
 		}
 	}
+	maxes := []int64{}
 	if c != nil {
-		if fc := c.Fields[name]; fc != nil {
+		if fc := c.Fields[name]; fc != nil && refusalNote.MatchString(fc.Note) {
 			texts = append(texts, fc.Note)
+		} else if fc != nil {
+			_, maxes = noteBounds(fc.Note)
+		}
+	}
+	for _, t := range texts {
+		for _, at := range aboveN.FindAllStringSubmatchIndex(t, -1) {
+			if n, err := strconv.ParseInt(t[at[2]:at[3]], 10, 64); err == nil && !lengthUnit.MatchString(t[at[1]:]) {
+				maxes = append(maxes, n)
+			}
 		}
 	}
 	best, found := int64(0), false
-	for _, t := range texts {
-		for _, at := range aboveN.FindAllStringSubmatchIndex(t, -1) {
-			n, err := strconv.ParseInt(t[at[2]:at[3]], 10, 64)
-			if err != nil || n <= 0 || lengthUnit.MatchString(t[at[1]:]) {
-				continue
-			}
-			if !found || n < best {
-				best, found = n, true
-			}
+	for _, n := range maxes {
+		if n > 0 && (!found || n < best) {
+			best, found = n, true
 		}
 	}
 	return best, found

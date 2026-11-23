@@ -205,7 +205,7 @@ Produced by resolving each form against a fixture scope:
 | `same_as` | string |  | `<rpc>[@alias]->request_path`: must equal what an earlier call SENT. Exclusive with `from`. |
 | `oneof` | string |  | Mutual-exclusion group; at most one member carries a value, and that member is the one scaffolded. |
 | `checked_by` | string |  | How the server validates the id, which decides whether a bad one is a named failure or an unnamed 500. |
-| `note` | string |  | Units, formats, constraints. `plan` reads `unique`, normalisation (`stored lowercased`, `trimmed`) and a stated minimum or maximum from it. |
+| `note` | string |  | Units, formats, constraints. `plan` reads `unique`, normalisation (`stored lowercased`, `trimmed`) and a stated minimum or maximum from it, read as what is accepted: `less than 100` is a maximum here, a minimum in a `when:`. |
 
 ### `aliases.<name>`
 
