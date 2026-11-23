@@ -323,7 +323,7 @@ func measureRPC(domain, rpc string, c *RPCContract, shape MethodShape, requiredB
 
 	unexplained := []string{}
 	for _, f := range c.Failures {
-		if f.When != "" || f.Unreachable != "" || f.PendingDeploy != "" {
+		if (f.When != "" && !IsTodo(f.When)) || f.Unreachable != "" || f.PendingDeploy != "" {
 			continue
 		}
 		unexplained = append(unexplained, unexplainedLabel(f))
@@ -344,7 +344,7 @@ func measureRPC(domain, rpc string, c *RPCContract, shape MethodShape, requiredB
 
 	noProducer := !writePath && !hasWriteProducer(c, fields, requiredBy) && !noteExplains(c.NoProducer)
 
-	missingRole := len(c.RequiresRole) == 0
+	missingRole := !slices.ContainsFunc(c.RequiresRole, func(r string) bool { return !IsTodo(r) })
 
 	emptyRequired := len(shape.RequestFields) > 0 && !requiredSaysSomething(c, shape)
 

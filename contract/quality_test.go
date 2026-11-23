@@ -158,6 +158,18 @@ func TestAnUnansweredTodoNoteLeavesTheFieldUndocumented(t *testing.T) {
 	}
 }
 
+func TestATodoRoleOrWhenScoresAsIfLeftOut(t *testing.T) {
+	bare := settled(&RPCContract{Failures: []Failure{{Code: 1404, Reason: "NotFound"}}})
+	bare.RequiresRole = nil
+	todo := settled(&RPCContract{Failures: []Failure{{Code: 1404, Reason: "NotFound", When: TodoMarker + ": when does it fire"}}})
+	todo.RequiresRole = []string{TodoMarker + ": which role"}
+	want, got := measureOne(t, bare, nil), measureOne(t, todo, nil)
+	if !got.MissingRequiresRole || len(got.UnexplainedFailures) != 1 || got.Score != want.Score {
+		t.Fatalf("TODO placeholders scored %d (missing role %v, unexplained %v), want %d as with neither written",
+			got.Score, got.MissingRequiresRole, got.UnexplainedFailures, want.Score)
+	}
+}
+
 func TestTheScoreNoLongerCountsTodoMarkers(t *testing.T) {
 	c := settled(&RPCContract{Unfilled: map[string]bool{"required": true, "fields.x.note": true}})
 	bare := settled(&RPCContract{})
