@@ -359,3 +359,15 @@ func TestItemEnvelopeSchema(t *testing.T) {
 		t.Error("the convention must name a results list some response declares")
 	}
 }
+
+func TestAClockOffsetTooLargeToHoldIsRefused(t *testing.T) {
+	s := chain.NewScope(nil)
+	if v, err := s.ResolveValue("${nowunix+3153600000}"); err != nil || v == "" {
+		t.Fatalf("a hundred years ahead resolves: %v %v", v, err)
+	}
+	for _, ref := range []string{"${nowunix+9999999999}", "${now-9999999999}"} {
+		if v, err := s.ResolveValue(ref); err == nil || !strings.Contains(err.Error(), "292 years") {
+			t.Errorf("%s overflows, so it is refused, got %v %v", ref, v, err)
+		}
+	}
+}

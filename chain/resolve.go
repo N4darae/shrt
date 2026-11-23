@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"regexp"
 	"strconv"
@@ -402,6 +403,9 @@ func splitClockOffset(head string) (string, time.Duration, error) {
 	if err != nil || seconds < 0 {
 		return head, 0, fmt.Errorf("%s takes a whole number of seconds after %c, like ${%s%c86400}, not %q",
 			base, head[cut], base, head[cut], head[cut+1:])
+	}
+	if seconds > math.MaxInt64/int64(time.Second) {
+		return head, 0, fmt.Errorf("%s%c%d is more seconds than a clock offset can hold (about 292 years)", base, head[cut], seconds)
 	}
 	if head[cut] == '-' {
 		seconds = -seconds
