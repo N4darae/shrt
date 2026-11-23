@@ -106,11 +106,16 @@ func firstMatch(fields []*Field, wanted []string) string {
 			return real
 		}
 	}
-	for _, f := range fields {
-		name := strings.ToLower(f.Name)
-		for _, w := range wanted {
-			if strings.Contains(name, w) {
-				return f.Name
+	for _, match := range []func(string, string) bool{strings.HasSuffix, strings.Contains} {
+		for _, f := range fields {
+			name := strings.ToLower(f.Name)
+			if strings.HasSuffix(name, "type") || strings.HasPrefix(name, "refresh") {
+				continue
+			}
+			for _, w := range wanted {
+				if match(name, w) {
+					return f.Name
+				}
 			}
 		}
 	}
