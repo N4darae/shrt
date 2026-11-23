@@ -116,7 +116,7 @@ func shapeCases(body map[string]any, fields []*catalog.Field, f Failure) ([]shap
 			unread = append(unread, clause)
 			continue
 		}
-		if seen[path+"|"+kind] {
+		if kind == "" || seen[path+"|"+kind] {
 			continue
 		}
 		seen[path+"|"+kind] = true
@@ -197,6 +197,8 @@ func shapeValue(clause string, fd *catalog.Field, cur any) (string, any, bool) {
 		}
 	case chain.IsNumericKind(fd.Kind):
 		switch {
+		case shapeNegative.MatchString(clause) && !signedKind(fd.Kind):
+			return "", nil, true
 		case shapeNegative.MatchString(clause):
 			return "negative", "-1", true
 		case shapeZero.MatchString(clause):

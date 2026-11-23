@@ -200,23 +200,27 @@ func (p *Plan) probeBoundaries(lib *Library, isTarget func(*chain.Step) bool) {
 				renameStepRefs(probe, st.ID, probe.ID)
 				probe.Description = fmt.Sprintf("%s at its stated minimum, %d, is accepted.", f.Name, min)
 				p.Chain.Steps = append(p.Chain.Steps, probe)
-				below := p.probeCopy(lib, st, f.Name+"_below_min")
-				below.Body[key] = strconv.FormatInt(min-1, 10)
-				if failure != nil {
-					below.Expect = refusalFor(m, *failure)
-					below.Description = fmt.Sprintf("%s at %d, one below its minimum, is refused with %s.", f.Name, min-1, failure.Label())
+				if min <= 0 && !signedKind(f.Kind) {
+					said = append(said, fmt.Sprintf("%s (%s = %d, accepted; %s is unsigned, so nothing below it can be sent)", probe.ID, f.Name, min, f.Kind))
 				} else {
-					below.Expect = []chain.Expectation{{Path: chain.EnvelopePath(), NotEqual: chain.EnvelopeOK()}}
-					below.Description = fmt.Sprintf("%s at %d, one below its minimum, is refused.", f.Name, min-1)
-				}
-				p.Chain.Steps = append(p.Chain.Steps, p.guardUnchanged(lib, []*chain.Step{below}, below.ID)...)
-				from := "the field's note"
-				if failure != nil {
-					from = failure.Label()
-				}
-				said = append(said, fmt.Sprintf("%s (%s = %d, accepted) and %s (%d, refused), from %s", probe.ID, f.Name, min, below.ID, min-1, from))
-				if neg := p.negativeProbe(lib, st, m, f, key, min, failure); neg != "" {
-					said = append(said, neg)
+					below := p.probeCopy(lib, st, f.Name+"_below_min")
+					below.Body[key] = strconv.FormatInt(min-1, 10)
+					if failure != nil {
+						below.Expect = refusalFor(m, *failure)
+						below.Description = fmt.Sprintf("%s at %d, one below its minimum, is refused with %s.", f.Name, min-1, failure.Label())
+					} else {
+						below.Expect = []chain.Expectation{{Path: chain.EnvelopePath(), NotEqual: chain.EnvelopeOK()}}
+						below.Description = fmt.Sprintf("%s at %d, one below its minimum, is refused.", f.Name, min-1)
+					}
+					p.Chain.Steps = append(p.Chain.Steps, p.guardUnchanged(lib, []*chain.Step{below}, below.ID)...)
+					from := "the field's note"
+					if failure != nil {
+						from = failure.Label()
+					}
+					said = append(said, fmt.Sprintf("%s (%s = %d, accepted) and %s (%d, refused), from %s", probe.ID, f.Name, min, below.ID, min-1, from))
+					if neg := p.negativeProbe(lib, st, m, f, key, min, failure); neg != "" {
+						said = append(said, neg)
+					}
 				}
 			}
 			if inc := rules.increase[rpc]; quantity && inc != nil && inc.qtyField == f.Name {
