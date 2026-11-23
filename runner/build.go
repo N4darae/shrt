@@ -174,6 +174,13 @@ func authSpec(profile string, auth *config.Auth, cat *catalog.Catalog) (*transpo
 			}
 			return json.Marshal(resolved)
 		},
+		Identity: func() ([]byte, error) {
+			resolved, err := chain.AuthIdentity(body)
+			if err != nil {
+				return nil, err
+			}
+			return json.Marshal(resolved)
+		},
 		TokenPath:   auth.TokenPath,
 		ExpiresPath: auth.ExpiresPath,
 		Header:      header,

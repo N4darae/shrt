@@ -170,7 +170,7 @@ func (bs AuthBindings) principals() map[string]string {
 			if defaults.Masks(k) {
 				continue
 			}
-			resolved, err := chain.AuthBodyScope().ResolveValue(v)
+			resolved, err := chain.AuthIdentityScope().ResolveValue(v)
 			if err != nil {
 				fields = nil
 				break

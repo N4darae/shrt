@@ -35,8 +35,12 @@ func (s *LoginTokenSource) cacheKey() string {
 	sum.Write([]byte{0})
 	sum.Write([]byte(s.spec.Procedure))
 	sum.Write([]byte{0})
-	if s.spec.Body != nil {
-		if body, err := s.spec.Body(); err == nil {
+	identity := s.spec.Identity
+	if identity == nil {
+		identity = s.spec.Body
+	}
+	if identity != nil {
+		if body, err := identity(); err == nil {
 			sum.Write(body)
 		} else {
 			return ""

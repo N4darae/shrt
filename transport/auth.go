@@ -30,6 +30,7 @@ type AuthSpec struct {
 	Procedure    string
 	Canonicalize func([]byte) ([]byte, error)
 	Body         func() ([]byte, error)
+	Identity     func() ([]byte, error)
 	TokenPath    string
 	ExpiresPath  string
 	Header       string

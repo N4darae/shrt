@@ -21,7 +21,8 @@ type Scope struct {
 	Now     func() time.Time
 	Env     func(string) (string, bool)
 
-	pinned time.Time
+	pinned    time.Time
+	keepFresh bool
 }
 
 type StepView struct {
@@ -200,6 +201,9 @@ func (s *Scope) lookup(expr string) (any, error) {
 	expr = r.Expr
 	if r.Err != nil {
 		return nil, fmt.Errorf("unresolved reference ${%s}: %w", expr, r.Err)
+	}
+	if s.keepFresh && (r.Kind == RefUUID || r.Kind == RefClock) {
+		return "${" + expr + "}", nil
 	}
 	switch r.Kind {
 	case RefUUID:

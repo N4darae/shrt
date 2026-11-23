@@ -10,8 +10,21 @@ func AuthBodyScope() *Scope {
 	return NewScope(nil)
 }
 
+func AuthIdentityScope() *Scope {
+	scope := NewScope(nil)
+	scope.keepFresh = true
+	return scope
+}
+
+func AuthIdentity(body map[string]any) (any, error) {
+	return resolveAuthBody(body, AuthIdentityScope())
+}
+
 func ResolveAuthBody(body map[string]any) (any, error) {
-	scope := AuthBodyScope()
+	return resolveAuthBody(body, AuthBodyScope())
+}
+
+func resolveAuthBody(body map[string]any, scope *Scope) (any, error) {
 	seen := map[string]bool{}
 	unset := []string{}
 	for _, ref := range collectRefs(body) {

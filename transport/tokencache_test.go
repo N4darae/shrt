@@ -167,3 +167,18 @@ func TestTokenCache_AnUnreadableCacheIsNotFatal(t *testing.T) {
 		t.Errorf("logins = %d, want 1", logins)
 	}
 }
+
+func TestTheTokenCacheKeyIgnoresAFreshValueInTheLoginBody(t *testing.T) {
+	n := 0
+	key := func() string {
+		return transport.NewLoginTokenSource(transport.AuthSpec{
+			Procedure: "/shrt.test.v1.AuthService/Login",
+			Body:      func() ([]byte, error) { n++; return []byte(fmt.Sprintf(`{"nonce":"%d"}`, n)), nil },
+			Identity:  func() ([]byte, error) { return []byte(`{"nonce":"${uuid}"}`), nil },
+			TokenPath: "access_token",
+		}, nil).CacheKey()
+	}
+	if a, b := key(), key(); a != b {
+		t.Fatalf("one login identity is one cache key: %s vs %s", a, b)
+	}
+}
