@@ -626,7 +626,7 @@ func effectiveEnvelopePath(cat *catalog.Catalog, cfg *config.Config) string {
 func declaredSomewhere(cat *catalog.Catalog, path string) bool {
 	segs := chain.SplitPath(path)
 	for _, m := range cat.Methods() {
-		if catalog.HasPath(catalog.DescribeMessage(m.Output()).Fields, segs) {
+		if catalog.HasResponsePath(catalog.DescribeMessage(m.Output()).Fields, segs) {
 			return true
 		}
 	}
