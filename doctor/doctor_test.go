@@ -423,3 +423,13 @@ func TestTheIgnoreCheckAsksAboutTheRepoRootNotTheCurrentDirectory(t *testing.T) 
 			"doctor run from a subdirectory would ask about the wrong file: want %q, got %q", cfg.Root, seen)
 	}
 }
+
+func TestAuthFailsOnALiteralCredentialNestedInTheLoginBody(t *testing.T) {
+	cfg := repo(t)
+	cfg.Auth = &config.Auth{Call: "acme.iam.v1.AuthService/Login", TokenPath: "access_token",
+		Body: map[string]any{"credentials": map[string]any{"username": "${env.ACME_USER}", "password": "pw-FAKE-hunter2"}}}
+	got := find(t, run(t, cfg, options()), doctor.CheckAuth)
+	if got.Level != doctor.LevelError || !strings.Contains(got.Detail, "default.credentials.password") {
+		t.Fatalf("a nested literal password is still a credential in the committed config: %s %s", got.Level, got.Detail)
+	}
+}

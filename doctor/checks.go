@@ -415,19 +415,31 @@ func envRefsIn(v any) []string {
 
 func literalSecrets(body map[string]any) []string {
 	out := []string{}
-	for key, v := range body {
-		s, ok := v.(string)
-		if !ok || strings.TrimSpace(s) == "" || strings.Contains(s, "${") {
-			continue
-		}
-		lower := strings.ToLower(key)
-		for _, hint := range secretish {
-			if strings.Contains(lower, hint) {
-				out = append(out, key)
-				break
+	var walk func(path, key string, v any)
+	walk = func(path, key string, v any) {
+		switch t := v.(type) {
+		case map[string]any:
+			for k, item := range t {
+				walk(strings.TrimPrefix(path+"."+k, "."), k, item)
+			}
+		case []any:
+			for i, item := range t {
+				walk(fmt.Sprintf("%s.%d", path, i), key, item)
+			}
+		case string:
+			if strings.TrimSpace(t) == "" || strings.Contains(t, "${") {
+				return
+			}
+			lower := strings.ToLower(key)
+			for _, hint := range secretish {
+				if strings.Contains(lower, hint) {
+					out = append(out, path)
+					return
+				}
 			}
 		}
 	}
+	walk("", "", body)
 	sort.Strings(out)
 	return out
 }
