@@ -1104,6 +1104,9 @@ func typedValue(raw string, schema *catalog.Schema, path string) any {
 	kind := ""
 	if f, ok := catalog.FieldAt(schema.Fields, chain.SplitPath(path)); ok && f != nil {
 		kind = f.Kind
+		if f.Message == "google.protobuf.BoolValue" {
+			kind = "bool"
+		}
 	}
 	switch kind {
 	case "bool":
