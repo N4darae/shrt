@@ -591,7 +591,7 @@ func (r *SliceResult) SourceCommandRef() string {
 }
 
 func DefaultSliceName(chainName, target string) string {
-	return chainName + "-slice-" + target
+	return chainName + "-slice-" + slugOf(target)
 }
 
 func SliceDescriptionPrefix(source, target string) string {

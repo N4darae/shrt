@@ -244,6 +244,19 @@ func TestSlice(t *testing.T) {
 		st("list_products", "ProductService/ListProducts", map[string]any{"sku_prefix": "${create_product.product.sku}"}))
 	listed.Unordered, listed.Volatile, listed.Redact = []string{"products"}, []string{"products.updated_at"}, []string{"token"}
 	cases := []sliceCase{
+		{name: "default name of a step id that is not a slug", c: steps("listing", st("Fetch.Item", "ProductService/GetProduct", nil)), target: "Fetch.Item", kept: "Fetch.Item", check: func(t *testing.T, res *chain.SliceResult) {
+			raw, err := res.Chain.Marshal()
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(t.TempDir(), res.Chain.Name+".yaml")
+			if err := os.WriteFile(path, raw, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := chain.LoadFile(path); err != nil || res.Chain.Name != "listing-slice-fetch-item" {
+				t.Errorf("the default slice %q must load: %v", res.Chain.Name, err)
+			}
+		}},
 		{name: "chain-level path lists", c: listed, target: "list_products", kept: "create_product,list_products", check: func(t *testing.T, res *chain.SliceResult) {
 			if got := fmt.Sprint(res.Chain.Unordered, res.Chain.Volatile, res.Chain.Redact); got != "[products] [products.updated_at] [token]" {
 				t.Errorf("the slice keeps unordered, volatile and redact: %s", got)
