@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/N4darae/shrt/namecase"
@@ -27,7 +28,7 @@ func loadBytes(raw []byte, path string) (*Chain, error) {
 		return nil, fmt.Errorf("%s: rename it to %s: shrt reads chain files ending in .yaml or .yml, lowercase", path, FileStem(path)+strings.ToLower(ext))
 	}
 	c := &Chain{}
-	if err := decodeStrict(raw, c); err != nil {
+	if err := decodeChain(raw, c); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
 	markVacuousRules(raw, c)
@@ -167,6 +168,47 @@ func decodeStrict(raw []byte, into any) error {
 			"everything after the '---' would be silently ignored. Split it into separate files")
 	}
 	return nil
+}
+
+func decodeChain(raw []byte, c *Chain) error {
+	if err := decodeStrict(raw, c); err != nil {
+		return err
+	}
+	var doc yaml.Node
+	if yaml.Unmarshal(raw, &doc) != nil {
+		return nil
+	}
+	dated, err := literalScalars(&doc)
+	if err != nil || !dated {
+		return err
+	}
+	*c = Chain{}
+	return doc.Decode(c)
+}
+
+var leadingZero = regexp.MustCompile(`^[-+]?0[0-9]`)
+
+func literalScalars(n *yaml.Node) (bool, error) {
+	if n.Kind == yaml.ScalarNode && n.Style == 0 {
+		switch {
+		case n.Tag == "!!timestamp":
+			n.Tag = "!!str"
+			return true, nil
+		case (n.Tag == "!!int" || n.Tag == "!!float") && leadingZero.MatchString(n.Value):
+			var v any
+			_ = n.Decode(&v)
+			return false, fmt.Errorf("line %d: %s reads as the number %v; quote it (%q) to keep the text, or drop the leading zero", n.Line, n.Value, v, n.Value)
+		}
+	}
+	dated := false
+	for _, k := range n.Content {
+		d, err := literalScalars(k)
+		if err != nil {
+			return false, err
+		}
+		dated = dated || d
+	}
+	return dated, nil
 }
 
 func carriesContent(n *yaml.Node) bool {

@@ -40,6 +40,35 @@ func TestLoadFileRefuses(t *testing.T) {
 	}
 }
 
+func TestAnUnquotedDateIsTheTextWrittenAndALeadingZeroNumberIsRefused(t *testing.T) {
+	head := "apiVersion: shrt/v1\nname: f\nsteps:\n  - id: a\n    call: X/Y\n"
+	path := filepath.Join(t.TempDir(), "f.yaml")
+	write := func(body string) {
+		if err := os.WriteFile(path, []byte(head+body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("    body: {day: 2026-01-01, at: 2026-01-01T10:00:00Z, qty: 10, hex: 0x10}\n    expect:\n      - path: day\n        equals: 2026-01-01\n")
+	c, err := chain.LoadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := c.Steps[0].Body
+	if body["day"] != "2026-01-01" || body["at"] != "2026-01-01T10:00:00Z" || body["qty"] != 10 || body["hex"] != 16 || c.Steps[0].Expect[0].Equals != "2026-01-01" {
+		t.Errorf("a date is sent and compared as written, numbers stay numbers: %#v %#v", body, c.Steps[0].Expect[0].Equals)
+	}
+	for body, want := range map[string]string{
+		"    body: {qty: 010}\n":                                     "line 6: 010 reads as the number 8",
+		"    expect:\n      - path: zip\n        not_equal: 02134\n": "line 8: 02134 reads as the number 1116",
+		"    expect:\n      - path: zip\n        equals: 089\n":      `quote it ("089")`,
+	} {
+		write(body)
+		if _, err := chain.LoadFile(path); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("want %q in the load error, got %v for\n%s", want, err, body)
+		}
+	}
+}
+
 func TestLoadDirPartialKeepsGoodChainsWhenOneIsBroken(t *testing.T) {
 	dir := t.TempDir()
 	for name, content := range map[string]string{
