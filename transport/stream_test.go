@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -77,5 +78,20 @@ func TestAServerStreamThatStaysOpenStopsAfterTheWait(t *testing.T) {
 	}
 	if res.Error != nil || string(res.Body) != `{"messages":[]}` {
 		t.Fatalf("a stream still open after the wait ends with what it sent, got %s (%v)", res.Body, res.Error)
+	}
+}
+
+func TestAStreamMessageThatIsNotJSONIsAnError(t *testing.T) {
+	for _, payload := range []string{`not json`, `{"n":1`, ``} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", ContentTypeStreamJSON)
+			_, _ = w.Write(frame(0, []byte(payload)))
+			_, _ = w.Write(frame(2, []byte(`{}`)))
+		}))
+		_, err := New(Options{BaseURL: srv.URL}).Do(context.Background(), &Call{Procedure: "/s.v1.S/Watch", Body: []byte(`{"id":"x"}`), Stream: 1})
+		srv.Close()
+		if err == nil || !strings.Contains(err.Error(), "stream message 1 is not JSON") {
+			t.Errorf("payload %q: want an error naming the message, got %v", payload, err)
+		}
 	}
 }

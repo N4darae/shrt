@@ -333,6 +333,9 @@ func readStream(r io.Reader, want int) (*Result, error) {
 			return done(), errors.New("the stream sent a compressed frame, and shrt asks for none")
 		}
 		if head[0]&0x02 == 0 {
+			if !json.Valid(payload) {
+				return done(), fmt.Errorf("stream message %d is not JSON: %s", len(messages)+1, excerpt(payload, 120))
+			}
 			messages = append(messages, json.RawMessage(payload))
 			continue
 		}
