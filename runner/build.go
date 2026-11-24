@@ -60,6 +60,8 @@ func Build(ctx context.Context, cfg *config.Config, cat *catalog.Catalog, obs fu
 		}
 		mws = append(mws, transport.WithAuthRouter(*router))
 		deps.Route = routeOf(router, cat)
+	} else {
+		mws = append(mws, transport.WithStepToken())
 	}
 
 	deps.Client = transport.New(transport.Options{

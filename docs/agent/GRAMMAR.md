@@ -31,6 +31,7 @@ A `+` in the `req` column means the key is always written out (no `omitempty`).
 | `export` | map string → string |  | `name: <path in the response>`, e.g. `id_invoice: invoice.id_invoice` (no `response.` prefix). Publishes `${exports.name}` and the bare `${name}`. A name equal to a step id is refused by lint and run; one another step also exports is a warning (`export-overwritten`). |
 | `auth` | string |  | Auth profile from `.shrt/config.yaml` for this step. `invalid` sends a token the backend never issued and never logs in again: the invalid-token probe. Contradicts `skip_auth`. |
 | `skip_auth` | bool |  | Attach no auth header: the missing-token probe. A login step does not need it. |
+| `auth_token` | string |  | One reference to a token an earlier step received, such as `${patient_login.access_token}`: sent in the default profile's header, never refreshed, recorded as `auth_profile: auth_token`. For a principal the chain itself creates. Contradicts `auth` and `skip_auth`. |
 | `allow_fail` | bool |  | Let the chain go on past a transport refusal on a step with no expectations. It never waives a failed expectation or an `error` step; with expectations it does nothing (`inert-allow-fail`). |
 | `volatile` | list of string |  | Volatile paths for this step only, added to the chain's. |
 | `unordered` | list of string |  | Unordered lists for this step only, added to the chain's. Each must name a repeated field of this step's response. |

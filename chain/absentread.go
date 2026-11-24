@@ -6,7 +6,7 @@ import (
 )
 
 func lintAbsentReads(c *Chain, s *Step, known map[string]bool) []Issue {
-	refs := append(collectRefs(s.Body), collectRefs(headerValues(s.Headers))...)
+	refs := append(append(collectRefs(s.Body), collectRefs(headerValues(s.Headers))...), collectRefs(s.AuthToken)...)
 	for _, e := range s.Expect {
 		refs = append(refs, e.References()...)
 	}

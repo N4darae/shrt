@@ -617,7 +617,7 @@ func placeholder(f *catalog.Field) any {
 
 func lintRefs(s *Step, known, knownExports map[string]bool, responses map[string]*catalog.Method, idx *refIndex) []Issue {
 	issues := []Issue{}
-	refs := append(collectRefs(s.Body), collectRefs(headerValues(s.Headers))...)
+	refs := append(append(collectRefs(s.Body), collectRefs(headerValues(s.Headers))...), collectRefs(s.AuthToken)...)
 	for _, ref := range refs {
 		r := ParseRef(ref)
 		if why := referenceProblem(r, known, knownExports, idx); why != "" {
@@ -1086,7 +1086,7 @@ func ExternalInputs(c *Chain) (vars []string, env []string) {
 func chainRefs(c *Chain) []Ref {
 	out := []Ref{}
 	for _, s := range c.Steps {
-		refs := append(collectRefs(s.Body), collectRefs(headerValues(s.Headers))...)
+		refs := append(append(collectRefs(s.Body), collectRefs(headerValues(s.Headers))...), collectRefs(s.AuthToken)...)
 		for _, e := range s.Expect {
 			refs = append(refs, collectRefs(e.Operands())...)
 		}

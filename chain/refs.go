@@ -59,6 +59,7 @@ func (c *Chain) DeclaredVarNames() []string {
 		}
 		note(s.Body)
 		note(s.Headers)
+		note(s.AuthToken)
 		note(s.Export)
 		for _, e := range s.Expect {
 			for _, v := range e.Operands() {

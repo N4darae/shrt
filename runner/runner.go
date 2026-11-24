@@ -1401,6 +1401,18 @@ func (r *Runner) runStep(ctx context.Context, scope *chain.Scope, i int, step *c
 	if step.SkipAuth || step.Auth != "" {
 		call.Meta = map[string]any{"skip_auth": step.SkipAuth, "auth": step.Auth}
 	}
+	if step.AuthToken != "" {
+		token, err := scope.ResolveValue(step.AuthToken)
+		if err != nil {
+			return fail(sr, fmt.Errorf("auth_token: %w", err))
+		}
+		text := chain.Stringify(token)
+		if text == "" {
+			return fail(sr, fmt.Errorf("auth_token %s resolved to nothing, so there is no token to send", step.AuthToken))
+		}
+		redactor.AddWholeSecret(text)
+		call.Meta = map[string]any{transport.MetaStepToken: text}
+	}
 	sentAt := time.Now()
 	res, err := r.Client.Do(ctx, call)
 	res = r.resendRead(ctx, step, call, resolvedHeaders, sr, res, err)

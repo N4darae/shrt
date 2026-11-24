@@ -28,6 +28,9 @@ func (c *Chain) PreflightProblems() []string {
 				uses = append(uses, use{ref, " header " + name})
 			}
 		}
+		for _, ref := range collectRefs(s.AuthToken) {
+			uses = append(uses, use{ref, " auth_token"})
+		}
 		for _, e := range s.Expect {
 			for _, ref := range collectRefs(e.Operands()) {
 				uses = append(uses, use{ref, " expect on " + e.Path})
@@ -91,7 +94,7 @@ func (c *Chain) ResponseRefProblems(cat *catalog.Catalog) []string {
 				out = append(out, fmt.Sprintf("step %q (step %d): %s", s.ID, i+1, why))
 			}
 		}
-		refs := append(collectRefs(s.Body), collectRefs(headerValues(s.Headers))...)
+		refs := append(append(collectRefs(s.Body), collectRefs(headerValues(s.Headers))...), collectRefs(s.AuthToken)...)
 		for _, e := range s.Expect {
 			refs = append(refs, e.References()...)
 		}

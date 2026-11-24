@@ -318,6 +318,9 @@ func (r AuthRouter) names() []string {
 func WithAuthRouter(router AuthRouter) Middleware {
 	return func(next Handler) Handler {
 		return func(ctx context.Context, call *Call) (*Result, error) {
+			if callStepToken(call) != "" {
+				return sendStepToken(ctx, next, call, router.byName(router.Default))
+			}
 			profile, err := router.Resolve(call)
 			if err != nil {
 				return nil, err
@@ -464,6 +467,40 @@ const (
 	InvalidTokenProfile = "invalid"
 	InvalidToken        = "shrt-invalid-token"
 )
+
+const (
+	MetaStepToken    = "auth_token"
+	StepTokenProfile = "auth_token"
+)
+
+func WithStepToken() Middleware {
+	return func(next Handler) Handler {
+		return func(ctx context.Context, call *Call) (*Result, error) {
+			if callStepToken(call) == "" {
+				return next(ctx, call)
+			}
+			return sendStepToken(ctx, next, call, nil)
+		}
+	}
+}
+
+func callStepToken(call *Call) string {
+	token, _ := call.Meta[MetaStepToken].(string)
+	return token
+}
+
+func sendStepToken(ctx context.Context, next Handler, call *Call, profile *AuthProfile) (*Result, error) {
+	if profile == nil {
+		profile = &AuthProfile{}
+	}
+	header, scheme := profile.headerScheme()
+	if call.Header == nil {
+		call.Header = map[string][]string{}
+	}
+	call.Header.Set(header, scheme+" "+callStepToken(call))
+	noteProfile(call, StepTokenProfile)
+	return next(ctx, call)
+}
 
 func sendInvalidToken(ctx context.Context, next Handler, call *Call, profile *AuthProfile) (*Result, error) {
 	if profile == nil {

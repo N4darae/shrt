@@ -1104,6 +1104,7 @@ func stepRefs(s *Step, pins []Pin) []string {
 	}
 	collect(collectRefs(s.Body))
 	collect(collectRefs(headerValues(s.Headers)))
+	collect(collectRefs(s.AuthToken))
 	for _, e := range s.Expect {
 		collect(collectRefs(e.Operands()))
 	}

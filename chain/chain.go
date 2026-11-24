@@ -35,6 +35,7 @@ type Step struct {
 	Export      map[string]string `yaml:"export,omitempty" json:"export,omitempty"`
 	Auth        string            `yaml:"auth,omitempty" json:"auth,omitempty"`
 	SkipAuth    bool              `yaml:"skip_auth,omitempty" json:"skip_auth,omitempty"`
+	AuthToken   string            `yaml:"auth_token,omitempty" json:"auth_token,omitempty"`
 	AllowFail   bool              `yaml:"allow_fail,omitempty" json:"allow_fail,omitempty"`
 	Volatile    []string          `yaml:"volatile,omitempty" json:"volatile,omitempty"`
 	Unordered   []string          `yaml:"unordered,omitempty" json:"unordered,omitempty"`
@@ -108,6 +109,9 @@ func (c *Chain) Normalize() error {
 		if _, err := s.WaitFor(); err != nil {
 			return fmt.Errorf("step %q: %w", s.ID, err)
 		}
+		if err := s.checkAuthToken(); err != nil {
+			return fmt.Errorf("step %q: %w", s.ID, err)
+		}
 		seen[s.ID] = true
 	}
 	return c.checkKeptRed()
@@ -163,4 +167,23 @@ var slugName = regexp.MustCompile(`^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?$`)
 
 func slugOf(name string) string {
 	return strings.Trim(regexp.MustCompile(`[^a-z0-9_-]+`).ReplaceAllString(strings.ToLower(name), "-"), "-")
+}
+
+func (s *Step) checkAuthToken() error {
+	t := strings.TrimSpace(s.AuthToken)
+	switch {
+	case t == "":
+		return nil
+	case s.Auth != "" || s.SkipAuth:
+		return fmt.Errorf("auth_token sends a token an earlier step received, so it cannot go with auth or skip_auth")
+	case !wholeRef(t):
+		return fmt.Errorf("auth_token must be one reference to a token an earlier step received, like ${patient_login.access_token}, " +
+			"never the token itself, which would be committed with the chain")
+	}
+	return nil
+}
+
+func wholeRef(s string) bool {
+	m := refPattern.FindStringIndex(s)
+	return m != nil && m[0] == 0 && m[1] == len(s)
 }
