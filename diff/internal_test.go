@@ -220,7 +220,7 @@ func TestPairItemsOnALongListIsNotQuadraticInTime(t *testing.T) {
 	want, got := items(3000), items(3000)
 	start := time.Now()
 	order := pairItems(want, got, nil)
-	if took := time.Since(start); took > 3*time.Second {
+	if took := time.Since(start); took > 3*time.Second*raceSlowdown {
 		t.Fatalf("pairing 3000 items took %s", took)
 	}
 	for i, j := range order {
