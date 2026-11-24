@@ -293,3 +293,15 @@ func TestRunHandsItsNotesAndErrorToTheGateInTheSidecar(t *testing.T) {
 		t.Fatalf("the CHAIN DEFECT line and the error reach the gate in the sidecar: %s", raw)
 	}
 }
+
+func TestTheGateStopsRetryingOnceTwoRetriesInARowHadNoVerdict(t *testing.T) {
+	stuck := []gateOutcome{{code: 3, stderr: "shrt run: no verdict\n"}}
+	f := gateWorkspace(t, map[string][]gateOutcome{"run cli-z1": stuck, "run cli-z2": stuck, "run cli-z3": stuck})
+	for _, name := range []string{"cli-z1", "cli-z2", "cli-z3"} {
+		writeFile(t, ".shrt/chains/"+name+".yaml", strings.Replace(uniqueNameChain, "name: cli-unique", "name: "+name, 1))
+	}
+	runGateOut(t)
+	if got := []int{f.tries["run cli-z1"], f.tries["run cli-z2"], f.tries["run cli-z3"]}; got[0] != 2 || got[1] != 2 || got[2] != 1 {
+		t.Fatalf("two chains are retried, then no more once both retries had no verdict either: %v", got)
+	}
+}

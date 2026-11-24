@@ -948,6 +948,7 @@ func runGate(ctx context.Context, args []string) error {
 	early := map[string]int{}
 	earlyAt := map[string]gateEarly{}
 	reads := map[string]gateRead{}
+	stuck := 0
 	for _, g := range chains {
 		readsTag, keptRed := false, false
 		if c, err := e.resolveChain(g.name); err == nil {
@@ -956,10 +957,10 @@ func runGate(ctx context.Context, args []string) error {
 		}
 		outs := map[string]gateOutcome{}
 		if g.spot {
-			outs["verify"] = gateAttempt(ctx, "verify", g.name, readsTag, *wait)
+			outs["verify"] = gateAttempt(ctx, "verify", g.name, readsTag, *wait, &stuck)
 		}
 		if v, ok := outs["verify"]; g.file != "" && (!ok || keptRed || v.code == 3 || v.side.RunToo) {
-			outs["run"] = gateAttempt(ctx, "run", g.name, readsTag, *wait)
+			outs["run"] = gateAttempt(ctx, "run", g.name, readsTag, *wait, &stuck)
 		}
 		for _, what := range []string{"run", "verify"} {
 			out, ok := outs[what]
@@ -1118,7 +1119,9 @@ func gateChains(e *env, only []string) ([]*gateChain, error) {
 	return out, nil
 }
 
-func gateAttempt(ctx context.Context, what, name string, readsTag bool, wait time.Duration) gateOutcome {
+const gateStuckRetries = 2
+
+func gateAttempt(ctx context.Context, what, name string, readsTag bool, wait time.Duration, stuck *int) gateOutcome {
 	var out gateOutcome
 	for try := 1; try <= 2; try++ {
 		args := []string{what, name, "-quiet"}
@@ -1126,7 +1129,15 @@ func gateAttempt(ctx context.Context, what, name string, readsTag bool, wait tim
 			args = append(args, "-var", chain.RunTagVar+"="+chain.NewRunTag())
 		}
 		out = gateExec(ctx, args)
-		if out.code != 3 || try == 2 || ctx.Err() != nil {
+		switch {
+		case out.code != 3:
+			*stuck = 0
+		case try == 2:
+			if *stuck++; *stuck == gateStuckRetries {
+				fmt.Fprintf(os.Stderr, "gate: %d retries in a row had no verdict either, so later chains are not retried: shrt doctor says why\n", gateStuckRetries)
+			}
+		}
+		if out.code != 3 || try == 2 || ctx.Err() != nil || *stuck >= gateStuckRetries {
 			break
 		}
 		fmt.Fprintf(os.Stderr, "gate: %s %s: no verdict (exit 3); retrying once in %s\n", what, name, wait)
