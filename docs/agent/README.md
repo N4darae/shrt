@@ -71,7 +71,7 @@ and otherwise as below; 3 is no verdict, neither red nor green: re-run.
 | command | does | exits other than 0 |
 |---|---|---|
 | `shrt init` | write `.shrt/`, build the descriptor, install the skill, subagent and `.shrt/ci-gate.sh` | 2 descriptor not built; 3 credentials not exported |
-| `shrt version` | version, commit, build time and the docs it carries | |
+| `shrt version` | version, commit and its time, and the docs it carries | |
 | `shrt doctor` | check this repo's `.shrt/` installation: prints each WARN and FAIL, `-v` every check | 1 a FAIL, or a warning under `-strict` |
 | `shrt catalog build` | rebuild the descriptor after a proto change | |
 | `shrt catalog ls [-filter x]` | list the rpcs | |

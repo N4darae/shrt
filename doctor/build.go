@@ -58,7 +58,7 @@ func (b Build) String() string {
 		parts = append(parts, "dirty")
 	}
 	if b.Time != "" {
-		parts = append(parts, "built "+b.Time)
+		parts = append(parts, "committed "+b.Time)
 	}
 	if b.Go != "" {
 		parts = append(parts, b.Go)

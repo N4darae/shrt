@@ -21,7 +21,7 @@ func init() {
 func runVersion(_ context.Context, args []string) error {
 	fs := flag.NewFlagSet("version", flag.ContinueOnError)
 	short := fs.Bool("short", false, "print the version alone, for a script")
-	setUsage(fs, "usage: shrt version [-short]   which build this is: version, commit, build time and the docs it carries",
+	setUsage(fs, "usage: shrt version [-short]   which build this is: version, commit and its time, and the docs it carries",
 		"\nexit codes:\n  0  printed\n  1  a flag that cannot be parsed\n")
 	if _, err := parseArgs(fs, args); err != nil {
 		return err
@@ -37,10 +37,11 @@ func runVersion(_ context.Context, args []string) error {
 		if b.Modified {
 			dirty = "  (built from a tree with uncommitted changes)"
 		}
-		fmt.Printf("  commit  %s%s\n", rev, dirty)
-	}
-	if b.Time != "" {
-		fmt.Printf("  built   %s\n", b.Time)
+		at := ""
+		if b.Time != "" {
+			at = ", committed " + b.Time
+		}
+		fmt.Printf("  commit  %s%s%s\n", rev, at, dirty)
 	}
 	if b.Go != "" {
 		fmt.Printf("  go      %s\n", b.Go)
