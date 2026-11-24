@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/N4darae/shrt/catalog/catalogtest"
 	"github.com/N4darae/shrt/chain"
 )
 
@@ -678,5 +679,40 @@ func TestAppendDescriptionLineKeepsTheRestOfTheFile(t *testing.T) {
 		if !ok || string(got) != tc.want {
 			t.Errorf("ok=%v\n%s\nwant\n%s", ok, got, tc.want)
 		}
+	}
+}
+
+func TestAPinsGotReferenceIsAReferenceOfItsStep(t *testing.T) {
+	pinned := func(got string) *chain.Chain {
+		c := &chain.Chain{Name: "pinned", Steps: []*chain.Step{
+			{ID: "create", Call: "ThingService/Create", Body: map[string]any{"name": "widget"}},
+			{ID: "fetch", Call: "ThingService/Fetch", Body: map[string]any{"id": "t-1"}, Expect: []chain.Expectation{{Path: "name", Equals: "gadget"}}},
+		}, KeptRed: []chain.Pin{{Step: "fetch", Path: "name", Got: &got}}}
+		if err := c.Normalize(); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	res, err := chain.Slice(pinned("${create.name}"), "fetch", chain.SliceOptions{})
+	if err != nil || len(res.Chain.Steps) != 2 {
+		t.Fatalf("the slice keeps create, which the carried pin reads: %v %+v", err, res)
+	}
+	without, err := chain.Without(pinned("${create.name}"), []string{"create"}, "pinned-without")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(without.Chain.KeptRed) != 0 {
+		t.Fatalf("without create, no pin reading it is kept: %+v", without.Chain.KeptRed)
+	}
+	typo := pinned("${craete.name}")
+	if got := strings.Join(typo.PreflightProblems(), "\n"); !strings.Contains(got, "craete") {
+		t.Errorf("a pin reading a step that does not exist is refused before sending, got %q", got)
+	}
+	found := false
+	for _, is := range chain.Lint(typo, catalogtest.New()) {
+		found = found || (is.IsError() && strings.Contains(is.Message, "kept_red got"))
+	}
+	if !found {
+		t.Error("lint reports the pin's reference to a step that does not exist")
 	}
 }

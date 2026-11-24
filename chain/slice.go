@@ -226,7 +226,7 @@ func Slice(c *Chain, target string, opts SliceOptions) (*SliceResult, error) {
 			queue = queue[1:]
 			s := c.Steps[i]
 			referenced := map[int]bool{}
-			for _, ref := range stepRefs(s) {
+			for _, ref := range stepRefs(s, c.KeptRed) {
 				j, kind := idx.producerOf(ref, i)
 				if kind != refStep {
 					continue
@@ -309,7 +309,7 @@ func Slice(c *Chain, target string, opts SliceOptions) (*SliceResult, error) {
 	res.Unmet = unmet
 	usedVars := map[string]bool{}
 	for _, i := range order {
-		for _, ref := range stepRefs(c.Steps[i]) {
+		for _, ref := range stepRefs(c.Steps[i], c.KeptRed) {
 			if _, kind := idx.producerOf(ref, i); kind == refVar {
 				usedVars[varNameOf(ref)] = true
 			}
@@ -760,7 +760,7 @@ func (x *stepIndex) callsSharingProducers(p Prereq, before int, referenced map[i
 		if !p.calledBy(x.rpcOf(i, opts)) || producesNothing(x.c.Steps[i], opts) {
 			continue
 		}
-		for _, ref := range stepRefs(x.c.Steps[i]) {
+		for _, ref := range stepRefs(x.c.Steps[i], x.c.KeptRed) {
 			if j, kind := x.producerOf(ref, i); kind == refStep && referenced[j] {
 				out = append(out, i)
 				break
@@ -776,7 +776,7 @@ func (x *stepIndex) reach(i int) map[int]bool {
 	}
 	out := map[int]bool{}
 	x.reached[i] = out
-	for _, ref := range stepRefs(x.c.Steps[i]) {
+	for _, ref := range stepRefs(x.c.Steps[i], x.c.KeptRed) {
 		j, kind := x.producerOf(ref, i)
 		if kind != refStep || out[j] {
 			continue
@@ -1090,7 +1090,7 @@ func varNameOf(ref string) string {
 	return name
 }
 
-func stepRefs(s *Step) []string {
+func stepRefs(s *Step, pins []Pin) []string {
 	seen := map[string]bool{}
 	out := []string{}
 	collect := func(refs []string) {
@@ -1106,6 +1106,11 @@ func stepRefs(s *Step) []string {
 	collect(collectRefs(headerValues(s.Headers)))
 	for _, e := range s.Expect {
 		collect(collectRefs(e.Operands()))
+	}
+	for _, k := range pins {
+		if k.Step == s.ID && k.Got != nil {
+			collect(collectRefs(*k.Got))
+		}
 	}
 	sort.Strings(out)
 	return out

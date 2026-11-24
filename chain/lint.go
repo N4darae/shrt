@@ -89,6 +89,7 @@ func LintWith(c *Chain, cat *catalog.Catalog, opts LintOptions) []Issue {
 		issues = append(issues, lintTransport(s, m)...)
 		issues = append(issues, lintDeprecated(s, m)...)
 		issues = append(issues, lintExpectRefs(s, known, knownExports, responses, idx)...)
+		issues = append(issues, lintPinRefs(s, c.KeptRed, known, knownExports, idx)...)
 		issues = append(issues, lintExpectRules(s)...)
 		issues = append(issues, lintAssertsSomething(s)...)
 		issues = append(issues, lintInertAllowFail(s)...)
@@ -146,6 +147,26 @@ func lintExpectRefs(s *Step, known, knownExports map[string]bool, responses map[
 					issue.Message = fmt.Sprintf("expect on %q: %s", e.Path, issue.Message)
 					issues = append(issues, issue)
 				}
+			}
+		}
+	}
+	return issues
+}
+
+func lintPinRefs(s *Step, pins []Pin, known, knownExports map[string]bool, idx *refIndex) []Issue {
+	issues := []Issue{}
+	for _, k := range pins {
+		if k.Step != s.ID || k.Got == nil {
+			continue
+		}
+		for _, ref := range collectRefs(*k.Got) {
+			r := ParseRef(ref)
+			if _, own := ownStepProblem(s.ID, r, knownExports); own {
+				continue
+			}
+			if why := referenceProblem(r, known, knownExports, idx); why != "" {
+				issues = append(issues, Issue{Step: s.ID, Severity: SeverityError, Message: fmt.Sprintf(
+					"kept_red got: on %q carries ${%s}, which %s", k.Path, ref, why)})
 			}
 		}
 	}

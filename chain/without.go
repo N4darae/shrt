@@ -2,6 +2,7 @@ package chain
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -56,7 +57,7 @@ func Without(c *Chain, drop []string, name string) (*WithoutResult, error) {
 			continue
 		}
 		reads := []string{}
-		for _, ref := range stepRefs(s) {
+		for _, ref := range stepRefs(s, nil) {
 			if j, kind := idx.producerOf(ref, i); kind == refStep && gone[j] && !containsID(reads, c.Steps[j].ID) {
 				reads = append(reads, c.Steps[j].ID)
 			}
@@ -73,7 +74,15 @@ func Without(c *Chain, drop []string, name string) (*WithoutResult, error) {
 		kept[s.ID] = true
 	}
 	for _, k := range c.KeptRed {
-		if kept[k.Step] {
+		readsGone := false
+		if i := slices.IndexFunc(c.Steps, func(s *Step) bool { return s.ID == k.Step }); i >= 0 {
+			for _, ref := range stepRefs(&Step{ID: k.Step}, []Pin{k}) {
+				if j, kind := idx.producerOf(ref, i); kind == refStep && gone[j] {
+					readsGone = true
+				}
+			}
+		}
+		if kept[k.Step] && !readsGone {
 			out.KeptRed = append(out.KeptRed, k)
 		} else {
 			res.DroppedPins = append(res.DroppedPins, k)

@@ -33,6 +33,13 @@ func (c *Chain) PreflightProblems() []string {
 				uses = append(uses, use{ref, " expect on " + e.Path})
 			}
 		}
+		for _, k := range c.KeptRed {
+			if k.Step == s.ID && k.Got != nil {
+				for _, ref := range collectRefs(*k.Got) {
+					uses = append(uses, use{ref, " expect on " + k.Path + " (kept_red got)"})
+				}
+			}
+		}
 		for _, u := range uses {
 			ref := u.ref
 			r := ParseRef(ref)
