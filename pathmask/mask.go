@@ -96,8 +96,10 @@ func scrubText(s string, secrets []string) string {
 			switch {
 			case part == secret:
 				part = MaskRedacted
-			case len(secret) >= minSubstringSecret:
+			case len(secret) >= minFoldedSecret:
 				part = strings.ReplaceAll(part, secret, MaskRedacted)
+			case len(secret) >= minSubstringSecret:
+				part = replaceToken(part, secret)
 			}
 			if len(secret) >= minFoldedSecret {
 				part = replaceFold(part, secret)
@@ -107,6 +109,31 @@ func scrubText(s string, secrets []string) string {
 		parts[i] = part
 	}
 	return strings.Join(parts, MaskRedacted)
+}
+
+func replaceToken(s, secret string) string {
+	var b strings.Builder
+	last := 0
+	for at := 0; at+len(secret) <= len(s); {
+		end := at + len(secret)
+		if s[at:end] == secret && (at == 0 || !wordByte(s[at-1]) || !wordByte(secret[0])) &&
+			(end == len(s) || !wordByte(s[end]) || !wordByte(secret[len(secret)-1])) {
+			b.WriteString(s[last:at])
+			b.WriteString(MaskRedacted)
+			at, last = end, end
+			continue
+		}
+		at++
+	}
+	if last == 0 {
+		return s
+	}
+	b.WriteString(s[last:])
+	return b.String()
+}
+
+func wordByte(c byte) bool {
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
 
 func replaceFold(s, secret string) string {
