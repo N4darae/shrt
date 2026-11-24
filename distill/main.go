@@ -31,7 +31,7 @@ func layout() (string, string) {
 
 var notes = map[string]string{
 	"Chain.apiVersion":  "`shrt/v1`. Defaults to it when omitted.",
-	"Chain.name":        "Names the run directory and the safe spot. Defaults to the file name; a different name is a lint warning, and two files with one name are a lint error.",
+	"Chain.name":        "Names the run directory and the safe spot: lowercase letters, digits, `-` and `_`. Defaults to the file name (`.yaml` or `.yml`, lowercase); a different name is a lint warning, and two files with one name are a lint error.",
 	"Chain.description": "What state this chain reproduces, for the next reader.",
 	"Chain.vars":        "Referenced as `${vars.x}`; override per run with `-var x=y`. A var the chain reads without declaring must be given with `-var`, or `run` and `verify` refuse before sending; the exception is `tag`, which gets a fresh value each run, recorded in the run's `vars`.",
 	"Chain.volatile":    "Response paths `shrt verify` and `shrt diff` mask in every step. Expectations still see the real value.",
@@ -55,7 +55,7 @@ var notes = map[string]string{
 	"Step.wait":        "A Go duration (`25s`, at most `10m`) waited before the step is sent, outside its latency. For behaviour that needs time to pass, such as a session that must outlive an age.",
 
 	"Expectation.path":      "JSON path into this step's response (`invoice.lines.0.amount_minor`), or a reserved `transport.*` path. No `${...}`; a path the response message has no field for is a lint error. Field names match case- and separator-insensitively.",
-	"Expectation.equals":    "Compared as text, so `1` matches `\"1\"`. May carry `${...}` (an earlier step, or this step's own request). No arithmetic is done.",
+	"Expectation.equals":    "Compared as text, so `1` matches `\"1\"`; an unquoted date stays the text written, and a number with a leading zero must be quoted. May carry `${...}` (an earlier step, or this step's own request). No arithmetic is done.",
 	"Expectation.not_equal": "Present AND different; an absent path fails it. May carry `${...}`.",
 	"Expectation.contains":  "Substring of the value's text. May carry `${...}`.",
 	"Expectation.includes":  "The path holds a list and at least one item matches: a map names item fields compared as `equals`, a scalar is compared with the item. Order and other items do not matter. May carry `${...}`.",
@@ -101,7 +101,7 @@ var notes = map[string]string{
 	"FieldContract.same_as":    "`<rpc>[@alias]->request_path`: must equal what an earlier call SENT. Exclusive with `from`.",
 	"FieldContract.oneof":      "Mutual-exclusion group; at most one member carries a value, and that member is the one scaffolded.",
 	"FieldContract.checked_by": "How the server validates the id, which decides whether a bad one is a named failure or an unnamed 500.",
-	"FieldContract.note":       "Units, formats, constraints. `plan` reads `unique`, normalisation (`stored lowercased`, `trimmed`) and a stated minimum or maximum from it.",
+	"FieldContract.note":       "Units, formats, constraints. `plan` reads `unique`, normalisation (`stored lowercased`, `trimmed`) and a stated minimum or maximum from it, read as what is accepted: `less than 100` is a maximum here, a minimum in a `when:`.",
 
 	"Effect.increase": "The request number it grows by: `amount`, or `lines.amount` for each line. The record moved is the one a `from:`-wired id names whose response carries the key.",
 	"Effect.decrease": "As `increase`, shrinking.",
@@ -145,7 +145,7 @@ var notes = map[string]string{
 	"Auth.call":           "The login rpc.",
 	"Auth.body":           "Its request body. `${env.X}` for credentials, never a literal; only `${env.*}`, `${uuid}` and clock forms resolve here.",
 	"Auth.token_path":     "Response path holding the token.",
-	"Auth.expires_path":   "Response path holding the expiry. Without it the token is refreshed only on a 401.",
+	"Auth.expires_path":   "Response path holding the expiry: a unix time, or a lifetime in seconds (`expires_in: 3600`). Without it the token is refreshed only on a 401.",
 	"Auth.header":         "Defaults to `Authorization`.",
 	"Auth.scheme":         "Defaults to `Bearer`.",
 	"Auth.skip_calls":     "Calls that carry no token. Read only at the top level of `auth:`.",

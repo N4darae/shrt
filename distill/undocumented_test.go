@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"os"
 	"strings"
 	"testing"
 )
@@ -41,5 +43,20 @@ func TestTheReferencesSectionSaysWhichSpellingToWrite(t *testing.T) {
 		if !strings.Contains(refs, want) {
 			t.Errorf("GRAMMAR §2 must recommend the form shrt writes, %q:\n%s", want, refs)
 		}
+	}
+}
+
+func TestTheCommittedGrammarIsWhatItsNotesRender(t *testing.T) {
+	t.Chdir("..")
+	out, err := render()
+	if err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	have, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(have, out) {
+		t.Fatal("docs/agent/GRAMMAR.md differs from what distill/main.go renders: edit the notes there and run go run ./distill")
 	}
 }
