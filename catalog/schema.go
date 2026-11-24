@@ -41,20 +41,28 @@ func DescribeMessage(md protoreflect.MessageDescriptor) *Schema {
 	return &Schema{
 		Message: string(md.FullName()),
 		Doc:     leadingComment(md),
-		Fields:  describeFields(md, defaultSchemaDepth, map[string]bool{}),
+		Fields:  (&describer{seen: map[string]bool{}, left: schemaNodeBudget}).fields(md, defaultSchemaDepth),
 	}
 }
 
-func describeFields(md protoreflect.MessageDescriptor, depth int, seen map[string]bool) []*Field {
+const schemaNodeBudget = 5000
+
+type describer struct {
+	seen map[string]bool
+	left int
+}
+
+func (d *describer) fields(md protoreflect.MessageDescriptor, depth int) []*Field {
 	fds := md.Fields()
+	d.left -= fds.Len()
 	out := make([]*Field, 0, fds.Len())
 	for i := range fds.Len() {
-		out = append(out, describeField(fds.Get(i), depth, seen))
+		out = append(out, d.field(fds.Get(i), depth))
 	}
 	return out
 }
 
-func describeField(fd protoreflect.FieldDescriptor, depth int, seen map[string]bool) *Field {
+func (d *describer) field(fd protoreflect.FieldDescriptor, depth int) *Field {
 	f := &Field{
 		Name:     string(fd.Name()),
 		JSONName: fd.JSONName(),
@@ -100,13 +108,13 @@ func describeField(fd protoreflect.FieldDescriptor, depth int, seen map[string]b
 			f.JSONExample, _ = wellKnownValue(nested)
 			return f
 		}
-		if depth <= 0 || seen[name] {
+		if depth <= 0 || d.seen[name] || d.left <= 0 {
 			f.Truncated = true
 			return f
 		}
-		seen[name] = true
-		f.Fields = describeFields(nested, depth-1, seen)
-		delete(seen, name)
+		d.seen[name] = true
+		f.Fields = d.fields(nested, depth-1)
+		delete(d.seen, name)
 	}
 	return f
 }
