@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 
 	"github.com/N4darae/shrt/catalog"
 )
@@ -27,9 +28,17 @@ func (c *Chain) PreflightProblems() []string {
 				uses = append(uses, use{ref, " header " + name})
 			}
 		}
+		for _, e := range s.Expect {
+			for _, ref := range collectRefs(e.Operands()) {
+				uses = append(uses, use{ref, " expect on " + e.Path})
+			}
+		}
 		for _, u := range uses {
 			ref := u.ref
 			r := ParseRef(ref)
+			if _, own := ownStepProblem(s.ID, r, knownExports); own && strings.HasPrefix(u.where, " expect") {
+				continue
+			}
 			if r.Kind == RefEnv {
 				if _, set := os.LookupEnv(r.Rest); !set {
 					out = append(out, fmt.Sprintf("step %q (step %d)%s reads ${%s}, and env %s is not set", s.ID, i+1, u.where, ref, r.Rest))

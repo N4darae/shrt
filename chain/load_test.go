@@ -110,3 +110,26 @@ func TestAVarReadOnlyInAHeaderIsOneTheChainReads(t *testing.T) {
 		t.Fatalf("-var tenant feeds the X-Tenant header, so it is not unused: %v", unused)
 	}
 }
+
+func TestPreflightRefusesAnExpectationThatCannotResolve(t *testing.T) {
+	c := &chain.Chain{Name: "typo", Steps: []*chain.Step{
+		{ID: "create", Call: "ThingService/Create", Body: map[string]any{"name": "widget"}},
+		{ID: "fetch", Call: "ThingService/Fetch", Body: map[string]any{"id": "${create.id}"}, Expect: []chain.Expectation{
+			{Path: "name", Equals: "${craete.name}"},
+			{Path: "id", Equals: "${fetch.request.id}"},
+			{Path: "kind", Equals: "${env.SHRT_PREFLIGHT_NEVER_SET}"},
+		}},
+	}}
+	if err := c.Normalize(); err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(c.PreflightProblems(), "\n")
+	for _, want := range []string{`expect on name: ${craete.name}`, "SHRT_PREFLIGHT_NEVER_SET is not set"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("want %q before anything is sent, got:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "fetch.request") {
+		t.Errorf("a step's own request resolves, so it is no preflight problem:\n%s", got)
+	}
+}
