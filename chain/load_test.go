@@ -99,3 +99,14 @@ func TestAnUppercaseExtensionIsFoundEverywhereAndRefusedWithItsRename(t *testing
 		t.Errorf("by name: want the rename error, not a missing chain, got %v", err)
 	}
 }
+
+func TestAVarReadOnlyInAHeaderIsOneTheChainReads(t *testing.T) {
+	c := &chain.Chain{Name: "hdr", Steps: []*chain.Step{{ID: "fetch", Call: "ThingService/Fetch", Body: map[string]any{"id": "t-1"},
+		Headers: map[string]string{"X-Tenant": "${vars.tenant}"}}}}
+	if err := c.Normalize(); err != nil {
+		t.Fatal(err)
+	}
+	if unused := c.UnusedVarNames(map[string]any{"tenant": "acme"}); len(unused) > 0 {
+		t.Fatalf("-var tenant feeds the X-Tenant header, so it is not unused: %v", unused)
+	}
+}

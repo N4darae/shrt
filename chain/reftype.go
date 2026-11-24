@@ -311,5 +311,9 @@ func walkText(v any, path string, fn func(string, string)) {
 		for _, k := range slices.Sorted(maps.Keys(t)) {
 			walkText(t[k], strings.TrimPrefix(path+"."+k, "."), fn)
 		}
+	case map[string]string:
+		for _, k := range slices.Sorted(maps.Keys(t)) {
+			fn(strings.TrimPrefix(path+"."+k, "."), t[k])
+		}
 	}
 }
