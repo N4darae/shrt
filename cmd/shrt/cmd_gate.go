@@ -1649,7 +1649,13 @@ func gateHollow(ctx context.Context, baseline, shown string) string {
 		if err := os.WriteFile(baseline, []byte(fmt.Sprintf("%d\n", *rep.Reported)), 0o644); err != nil {
 			return "hollow ratchet: " + err.Error()
 		}
-		fmt.Printf("hollow ratchet: %s did not exist; wrote today's count, %d, to it: commit it\n", shown, *rep.Reported)
+		if *rep.Reported == 0 {
+			fmt.Printf("hollow ratchet: %s did not exist; wrote today's count, 0, to it: commit it\n", shown)
+		} else {
+			fmt.Printf("hollow ratchet: %s did not exist; wrote today's count, %d, to it: %d read step(s) passed with nothing in the "+
+				"response, and committing this accepts them as correct: shrt chain hollow lists them, so assert what each should find "+
+				"first, or allowlist the ones whose empty answer is right\n", shown, *rep.Reported, *rep.Reported)
+		}
 		return ""
 	}
 	out := gateExec(ctx, []string{"chain", "hollow", "-gate", "-baseline", baseline})

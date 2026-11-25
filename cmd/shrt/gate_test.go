@@ -190,7 +190,7 @@ func TestTheGateWritesAMissingHollowBaseline(t *testing.T) {
 	var err error
 	out := captureStdout(t, func() { err = runGate(context.Background(), nil) })
 	raw, _ := os.ReadFile(".shrt/hollow-baseline")
-	if err != nil || string(raw) != "2\n" || !strings.Contains(out, "hollow ratchet: .shrt/hollow-baseline did not exist; wrote today's count, 2, to it") {
+	if err != nil || string(raw) != "2\n" || !strings.Contains(out, "hollow ratchet: .shrt/hollow-baseline did not exist; wrote today's count, 2, to it: 2 read step(s) passed with nothing in the response, and committing this accepts them") {
 		t.Fatalf("a missing baseline is written with today's count on the first gate: %v %q\n%s", err, raw, out)
 	}
 }
