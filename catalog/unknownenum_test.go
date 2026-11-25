@@ -1,6 +1,7 @@
 package catalog_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"testing"
 
@@ -35,5 +36,24 @@ func TestAnUnknownEnumNameNextToAnAddedFieldIsKeptNotZeroed(t *testing.T) {
 	enums := catalog.UnknownEnumValues(m.Output(), body)
 	if len(enums) != 1 || enums[0].Path != "widgets.0.status" || enums[0].Value != "WIDGET_STATE_REFUNDED" {
 		t.Fatalf("the unknown enum value must be named with its path: %+v", enums)
+	}
+}
+
+func TestAnUnknownEnumNameAloneIsKeptInACanonicalRecord(t *testing.T) {
+	cat := catalogtest.Listing()
+	m, err := cat.Lookup("WidgetService/ListWidgets")
+	if err != nil {
+		t.Fatal(err)
+	}
+	full, _, unknown, err := cat.CanonicalizeDiscardingUnknown(m.Output(), []byte(`{"result":{"code":"OK"},"widgets":[{"id":"w1","status":"WIDGET_STATE_REFUNDED"}]}`))
+	if err == nil || len(unknown) != 0 {
+		t.Fatalf("no field is undeclared, but the body does not decode as is: unknown=%v err=%v", unknown, err)
+	}
+	var got bytes.Buffer
+	if err := json.Compact(&got, full); err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"result":{"code":"OK","message":""},"widgets":[{"id":"w1","status":"WIDGET_STATE_REFUNDED"}]}`; got.String() != want {
+		t.Fatalf("the record is canonical with the enum kept as sent:\n got %s\nwant %s", full, want)
 	}
 }

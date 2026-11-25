@@ -146,14 +146,15 @@ func (c *Catalog) CanonicalizeDiscardingUnknown(md protoreflect.MessageDescripto
 		return full, present, nil, nil
 	}
 	unknown = UnknownFields(md, body)
-	if len(unknown) == 0 {
+	enums := UnknownEnumValues(md, body)
+	if len(unknown) == 0 && len(enums) == 0 {
 		return nil, nil, nil, err
 	}
 	full, present, lerr := c.canonicalize(md, body, true)
 	if lerr != nil {
 		return nil, nil, nil, err
 	}
-	if enums := UnknownEnumValues(md, body); len(enums) > 0 {
+	if len(enums) > 0 {
 		full, lerr = keepEnumsAsSent(full, enums)
 		if lerr == nil {
 			present, lerr = keepEnumsAsSent(present, enums)

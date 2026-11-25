@@ -1511,7 +1511,7 @@ func (r *Runner) runStep(ctx context.Context, scope *chain.Scope, i int, step *c
 		var cerr error
 		canonical, populated, unknown, cerr = r.Catalog.CanonicalizeDiscardingUnknown(method.Output(), res.Body)
 		if cerr != nil && unknownHoldsAVerdict(unknown) {
-			unknown = nil
+			canonical, unknown = nil, nil
 		}
 		switch {
 		case cerr == nil:
@@ -1532,11 +1532,13 @@ func (r *Runner) runStep(ctx context.Context, scope *chain.Scope, i int, step *c
 				"rebuild, rebuild it ('shrt catalog build') and re-run; if it matches, the backend sends what the proto " +
 				"does not declare."
 			return sr
-		case len(unknown) > 0:
-			sr.Warning = joinLines(sr.Warning, UndeclaredFieldsWarning+strings.Join(unknown, ", "))
-			if values := catalog.UndeclaredValues(method.Output(), res.Body); values != nil {
-				if raw, err := json.Marshal(redactor.Apply(values)); err == nil {
-					sr.Undeclared = raw
+		case canonical != nil:
+			if len(unknown) > 0 {
+				sr.Warning = joinLines(sr.Warning, UndeclaredFieldsWarning+strings.Join(unknown, ", "))
+				if values := catalog.UndeclaredValues(method.Output(), res.Body); values != nil {
+					if raw, err := json.Marshal(redactor.Apply(values)); err == nil {
+						sr.Undeclared = raw
+					}
 				}
 			}
 			if enums := catalog.UnknownEnumValues(method.Output(), res.Body); len(enums) > 0 {

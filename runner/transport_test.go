@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -310,6 +311,20 @@ func TestHeadersCarryNumbersAndNullAsTheBodyDoes(t *testing.T) {
 	}
 	if got["X-Total"] != "12345678" || got["X-Tenant"] != "" {
 		t.Fatalf("a header carries the body's text form, and null as nothing: %q", got)
+	}
+}
+
+func TestAResponseWhoseOnlySurpriseIsAnEnumValueIsStillReadThroughTheProto(t *testing.T) {
+	srv := httptest.NewServer(answering(200, "application/json", `{"result":{"code":"OK"},"widgets":[{"id":"w1","status":"WIDGET_STATE_REFUNDED"}]}`))
+	t.Cleanup(srv.Close)
+	r := &runner.Runner{Catalog: catalogtest.Listing(), Client: transport.New(transport.Options{BaseURL: srv.URL})}
+	c := flow(step("list", "WidgetService/ListWidgets", byID("x"), chain.Expectation{Path: "result.message", Equals: ""}))
+	sr := run(t, r, normalized(t, c), runner.Options{}).Steps[0]
+	if strings.Contains(sr.Warning, "response kept as sent") || !strings.Contains(sr.Warning, "widgets.0.status = WIDGET_STATE_REFUNDED") {
+		t.Fatalf("only the enum value is unknown, so the record is canonical and the warning names the value: %q", sr.Warning)
+	}
+	if !strings.Contains(string(sr.Response), `"status":"WIDGET_STATE_REFUNDED"`) || !sr.Expect[0].Passed {
+		t.Fatalf("the enum is kept as sent and the unsent message reads as its default: %s %+v", sr.Response, sr.Expect)
 	}
 }
 
