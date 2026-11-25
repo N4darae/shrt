@@ -418,12 +418,28 @@ func looksVolatile(path string, a, b any) bool {
 	switch {
 	case lower == "id", lower == "ids", lower == "token", lower == "access_token", lower == "idempotency_key",
 		strings.HasSuffix(lower, "_id"), strings.HasSuffix(lower, "_ids"), strings.HasPrefix(lower, "id_"),
-		strings.HasSuffix(lower, "_at"), strings.HasSuffix(lower, "_time"), strings.Contains(lower, "timestamp"),
-		camelSuffix(key, "Id"), camelSuffix(key, "Ids"), camelSuffix(key, "At"), camelSuffix(key, "Time"),
-		camelIDPrefix(key):
+		camelSuffix(key, "Id"), camelSuffix(key, "Ids"), camelIDPrefix(key):
 		return sameShape(a, b)
+	case timeNamed(path):
+		return timeShaped(a, b)
 	}
 	return bothAre(a, b, isTimestamp) || bothAre(a, b, uuidShape.MatchString)
+}
+
+var quantityText = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?s?$`)
+
+func timeShaped(a, b any) bool {
+	_, okA := timeOf(a, true)
+	_, okB := timeOf(b, true)
+	if okA && okB {
+		return true
+	}
+	quantity := func(v any) bool {
+		s, isText := v.(string)
+		_, isNumber := v.(float64)
+		return isNumber || isText && quantityText.MatchString(s)
+	}
+	return !quantity(a) && !quantity(b) && sameShape(a, b)
 }
 
 var alnumRun = regexp.MustCompile(`[A-Za-z0-9]+`)

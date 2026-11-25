@@ -349,6 +349,31 @@ func TestTimestampMaskingKeepsUnitAndWindow(t *testing.T) {
 	}
 }
 
+func TestATimeNamedValueIsMaskedOnlyWhenItHoldsATime(t *testing.T) {
+	for _, c := range []struct {
+		want, got string
+		masked    bool
+	}{
+		{`{"lead_time":3}`, `{"lead_time":5}`, false},
+		{`{"prep_time":"30"}`, `{"prep_time":"45"}`, false},
+		{`{"retry_at":1}`, `{"retry_at":9}`, false},
+		{`{"expires_at":999999999}`, `{"expires_at":100000000}`, false},
+		{`{"lead_time":"3.5s"}`, `{"lead_time":"4.5s"}`, false},
+		{`{"expires_at":1790000000}`, `{"expires_at":1790000100}`, true},
+		{`{"expiresAt":"1790000000000"}`, `{"expiresAt":"1790000100000"}`, true},
+		{`{"created_at":"2026-09-24 15:59:18"}`, `{"created_at":"2026-09-25 10:00:00"}`, true},
+	} {
+		rep := diff.Compare(orderSpot(c.want), runOf("run", stepAs("fetch_order", runner.StatusPassed, c.got)))
+		if rep.Clean() != c.masked {
+			t.Errorf("%s -> %s: verify clean=%v, want %v:\n%s", c.want, c.got, rep.Clean(), c.masked, rep.Text())
+		}
+		runs := compareRuns(runOf("a", stepAs("fetch_order", runner.StatusPassed, c.want)), runOf("b", stepAs("fetch_order", runner.StatusPassed, c.got)))
+		if runs.Same() != c.masked {
+			t.Errorf("%s -> %s: diff same=%v, want %v:\n%s", c.want, c.got, runs.Same(), c.masked, runs.Text())
+		}
+	}
+}
+
 func TestARenamedIdIsNotReplacedInsideALongerNumber(t *testing.T) {
 	steps := func(id, field, value string) []*runner.StepRecord {
 		return []*runner.StepRecord{
