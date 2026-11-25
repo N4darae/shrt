@@ -1,6 +1,7 @@
 package contract_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/N4darae/shrt/catalog/catalogtest"
@@ -39,4 +40,27 @@ rpcs:
 		return
 	}
 	t.Fatal("no Preview step planned")
+}
+
+func TestPerItemOnAListOfSingleValuesSaysWhyItIsRefused(t *testing.T) {
+	o, err := contract.LoadOverlayBytes("test.yaml", []byte(`apiVersion: shrt/contract/v1
+domain: test
+rpcs:
+    shrt.test.v1.BatchService/Preview:
+        summary: Preview a batch of things.
+        effects:
+            lines: per_item
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, is := range contract.LintAll(contract.NewLibrary([]*contract.Overlay{o}), catalogtest.Batch(), nil) {
+		if strings.Contains(is.Message, "per_item") {
+			if !strings.Contains(is.Message, `"lines" is a list of single values`) {
+				t.Fatalf("the refusal says what is wrong with lines: %s", is.Message)
+			}
+			return
+		}
+	}
+	t.Fatal("per_item on a list of single values is refused")
 }

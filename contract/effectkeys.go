@@ -318,7 +318,13 @@ func resolveEffects(rpc string, c *RPCContract, lib *Library, cat *catalog.Catal
 		switch {
 		case e.Is == EffectPerItem:
 			if !containsString(repeatedItems(in), k) {
-				fail("per_item names a repeated field of the request%s", suggest(k, repeatedItems(in)))
+				what := "is not a field of the request"
+				if f, ok := catalog.FieldAt(in, chain.SplitPath(k)); ok && f.Repeated {
+					what = "is a list of single values, and per_item needs a list of messages, each item its own fields"
+				} else if ok {
+					what = "is not a list"
+				}
+				fail("per_item: %q %s%s", k, what, suggest(k, repeatedItems(in)))
 				continue
 			}
 			s.form = EffectPerItem
