@@ -484,7 +484,11 @@ func (p *Plan) buildStep(id, alias string, m *catalog.Method, lib *Library) *cha
 				p.note("step %s: %s wants %s but that rpc is not in the plan", id, name, ref.Node())
 				continue
 			}
-			placed = setBodyPath(step.Body, name, "${"+src+"."+ref.Path+"}")
+			var value any = "${" + src + "." + ref.Path + "}"
+			if p.oneItemOf(schema, name, ref) {
+				value = []any{value}
+			}
+			placed = setBodyPath(step.Body, name, value)
 		case f.SameAs != "":
 			p.bindSameAs(step, id, name, f.SameAs)
 		}
@@ -1249,4 +1253,17 @@ func (p *Plan) fillLoginBody(step *chain.Step, m *catalog.Method) {
 func (p *Plan) streams(st *chain.Step) bool {
 	m, err := p.cat.Lookup(st.Call)
 	return err == nil && m.ServerStreaming
+}
+
+func (p *Plan) oneItemOf(schema *catalog.Schema, name string, ref Ref) bool {
+	target, ok := catalog.FieldAt(schema.Fields, chain.SplitPath(name))
+	if !ok || !target.Repeated || target.Kind == "message" {
+		return false
+	}
+	m, err := p.cat.Lookup(ref.Node())
+	if err != nil {
+		return false
+	}
+	source, ok := catalog.FieldAt(catalog.DescribeMessage(m.Output()).Fields, chain.SplitPath(ref.Path))
+	return ok && !source.Repeated
 }
