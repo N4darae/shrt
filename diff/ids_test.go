@@ -77,6 +77,22 @@ func TestAnIdIsMaskedOnlyWhenBothSidesAreIdShapedOfOneKind(t *testing.T) {
 	}
 }
 
+func TestAnIdNameIsReadInEveryCaseConvention(t *testing.T) {
+	for _, key := range []string{"owner_id", "ownerId", "ownerID", "OwnerID", "ownerIDs"} {
+		body := func(v string) string { return fmt.Sprintf(`{%q:%q}`, key, v) }
+		rep := diff.Compare(orderSpot(body("u-1")), runOf("run", stepAs("fetch_order", runner.StatusPassed, body("u-2"))))
+		if !rep.Clean() || rep.Masked != 1 {
+			t.Errorf("%s holds a fresh id of one kind each run and must be masked:\n%s", key, rep.Text())
+		}
+	}
+	for _, key := range []string{"UUID", "VALID", "paid"} {
+		rep := diff.Compare(orderSpot(`{"`+key+`":"u-1"}`), runOf("run", stepAs("fetch_order", runner.StatusPassed, `{"`+key+`":"u-2"}`)))
+		if rep.Clean() {
+			t.Errorf("%s does not end in an id word, so its change is drift", key)
+		}
+	}
+}
+
 func TestMaskedListingNamesShapeMaskedValues(t *testing.T) {
 	want := `{"order":{"id_order":"ord-819dac5f23ba","created_at":"2026-09-24T15:59:18Z","note":"a"}}`
 	got := `{"order":{"id_order":"ord-0123456789ab","created_at":"2026-09-25T10:00:00Z","note":"b"}}`
