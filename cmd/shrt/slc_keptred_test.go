@@ -443,10 +443,10 @@ func TestPinNamesTheReadsOfAPinnedStepThatNoSliceHolds(t *testing.T) {
 	}}
 	slice := &chain.Chain{Name: "src-slice-confirm", Steps: c.Steps[:2]}
 	got, line := movedSteps(c, slice, []string{"confirm"})
-	if want := "confirm: kept red in src-slice-confirm; read_ref: in no slice"; got != want {
+	if want := "confirm: kept red in src-slice-confirm; read_ref: in no slice, so their checks run nowhere now: they read confirm"; got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
-	if want := "Kept red in src-slice-confirm: confirm. In no slice: read_ref."; line != want {
+	if want := "Kept red in src-slice-confirm: confirm. In no slice, so their checks run nowhere: read_ref."; line != want {
 		t.Fatalf("description line: got %q, want %q", line, want)
 	}
 }

@@ -97,8 +97,8 @@ func movedSteps(c, slice *chain.Chain, steps []string) (string, string) {
 	out := strings.Join(held, ", ") + ": kept red in " + slice.Name
 	line := "Kept red in " + slice.Name + ": " + strings.Join(held, ", ") + "."
 	if len(lost) > 0 {
-		out += "; " + strings.Join(lost, ", ") + ": in no slice"
-		line += " In no slice: " + strings.Join(lost, ", ") + "."
+		out += "; " + strings.Join(lost, ", ") + ": in no slice, so their checks run nowhere now: they read " + strings.Join(steps, ", ")
+		line += " In no slice, so their checks run nowhere: " + strings.Join(lost, ", ") + "."
 	}
 	return out, line
 }
