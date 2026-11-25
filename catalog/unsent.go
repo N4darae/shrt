@@ -45,8 +45,11 @@ func UnsentDefault(md protoreflect.MessageDescriptor, path string, v any) bool {
 			}
 			md = fd.Message()
 		default:
-			if !last || fd.HasPresence() {
+			if !last {
 				return false
+			}
+			if fd.HasPresence() {
+				return v == nil
 			}
 			return scalarDefault(fd, v)
 		}
