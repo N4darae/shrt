@@ -266,6 +266,10 @@ func refusalExpectations(m *catalog.Method, f Failure) ([]chain.Expectation, boo
 	}
 	codes, pinned := codeExpectations(selected, "", f)
 	out = append(out, codes...)
+	if !pinned && root != "" && f.Reason != "" && f.ConnectCode == "" && f.Code == 0 && envelopeHoldsText(fields) {
+		out[0] = chain.Expectation{Path: chain.EnvelopePath(), Equals: f.Reason}
+		pinned = true
+	}
 	if !pinned && f.ConnectCode != "" && f.Code == 0 {
 		out = append(out, chain.Expectation{Path: "transport.code", Equals: f.ConnectCode})
 		pinned = true
@@ -335,4 +339,9 @@ func camelReason(reason string) string {
 		}
 	}
 	return b.String()
+}
+
+func envelopeHoldsText(fields []*catalog.Field) bool {
+	f, ok := catalog.FieldAt(fields, chain.SplitPath(chain.EnvelopePath()))
+	return ok && f.Kind == "string" && !f.Repeated
 }
