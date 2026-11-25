@@ -442,3 +442,21 @@ func TestDiffMasksARefusalMessageEchoingAFixtureSentInAnIDShapedField(t *testing
 		t.Fatalf("the refusal message only echoes the id the run sent, built from the fixture var, as verify masks it: %+v\n%s", rep.Changes, rep.Text())
 	}
 }
+
+func TestAVolatileQuantityMayCrossZeroButAVolatileIdMayNotVanish(t *testing.T) {
+	for _, tc := range []struct {
+		want, got string
+		drift     bool
+	}{
+		{`{"id":"a","balance_cents":"500"}`, `{"id":"a"}`, false},
+		{`{"id":"a"}`, `{"id":"a","balance_cents":"500"}`, false},
+		{`{"id":"a","visits":3}`, `{"id":"a","visits":0}`, false},
+		{`{"id_owner":"12345","n":1}`, `{"n":1}`, true},
+	} {
+		spot := spotOf([]string{"**.balance_cents", "**.visits", "**.id_owner"}, step("get", tc.want))
+		rec := recOf(step("get", tc.got))
+		if got := len(diff.Compare(spot, rec).Changes) > 0; got != tc.drift {
+			t.Errorf("%s -> %s: drift %v, want %v", tc.want, tc.got, got, tc.drift)
+		}
+	}
+}

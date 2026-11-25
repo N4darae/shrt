@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/N4darae/shrt/namecase"
 	"github.com/N4darae/shrt/pathmask"
 )
 
@@ -42,7 +43,26 @@ func blankValue(v any) bool {
 	return false
 }
 
+func quantity(path string, v any) bool {
+	leaf := path[strings.LastIndex(path, ".")+1:]
+	if namecase.IDNamed(leaf) {
+		return false
+	}
+	switch t := v.(type) {
+	case float64, int, int64, json.Number:
+		return true
+	case string:
+		_, err := strconv.ParseInt(t, 10, 64)
+		return err == nil
+	}
+	return false
+}
+
 func valueVanished(c Change) bool {
+	if c.Kind != KindLength && (quantity(c.Path, c.Want) && (c.Kind == KindMissing || quantity(c.Path, c.Got)) ||
+		quantity(c.Path, c.Got) && c.Kind == KindUnexpected) {
+		return false
+	}
 	var wantBlank, gotBlank bool
 	switch c.Kind {
 	case KindMissing:
