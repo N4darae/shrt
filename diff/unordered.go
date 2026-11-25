@@ -40,45 +40,50 @@ func unorderedSet(lists ...[]string) map[string]bool {
 	return out
 }
 
-func reorderUnordered(want, got any, path string, declared map[string]bool, r *renaming, moves map[string][]int) any {
+type listMove struct {
+	spot, from []int
+}
+
+func reorderUnordered(want, got any, path string, declared map[string]bool, r *renaming, moves map[string]listMove) (any, any) {
 	switch w := want.(type) {
 	case map[string]any:
 		g, ok := got.(map[string]any)
 		if !ok {
-			return got
+			return want, got
 		}
-		out := make(map[string]any, len(g))
+		outW, outG := make(map[string]any, len(w)), make(map[string]any, len(g))
+		for k, wv := range w {
+			outW[k] = wv
+		}
 		for k, gv := range g {
 			if wv, ok := w[k]; ok {
-				out[k] = reorderUnordered(wv, gv, pathmask.Join(path, k), declared, r, moves)
+				outW[k], outG[k] = reorderUnordered(wv, gv, pathmask.Join(path, k), declared, r, moves)
 			} else {
-				out[k] = gv
+				outG[k] = gv
 			}
 		}
-		return out
+		return outW, outG
 	case []any:
 		g, ok := got.([]any)
 		if !ok {
-			return got
+			return want, got
 		}
 		if declared[namecase.Fold(listPath(path))] {
-			var from []int
-			g, from = permuted(g, pairItems(w, g, r))
-			if moves != nil {
-				moves[path] = from
-			}
+			var m listMove
+			w, g, m = permuted(w, g, pairItems(w, g, r))
+			moves[path] = m
 		}
-		out := make([]any, len(g))
+		outW, outG := append([]any{}, w...), make([]any, len(g))
 		for i := range g {
 			if i < len(w) {
-				out[i] = reorderUnordered(w[i], g[i], pathmask.Join(path, pathmask.IndexKey(i)), declared, r, moves)
+				outW[i], outG[i] = reorderUnordered(w[i], g[i], pathmask.Join(path, pathmask.IndexKey(i)), declared, r, moves)
 			} else {
-				out[i] = g[i]
+				outG[i] = g[i]
 			}
 		}
-		return out
+		return outW, outG
 	}
-	return got
+	return want, got
 }
 
 func reorderCandidates(want, got any, path string, declared map[string]bool, r *renaming, emit func(string)) {
@@ -307,50 +312,55 @@ func flattenLeaves(v any, path string, visit func(path, key string, v any)) {
 	}
 }
 
-func permuted(got []any, order []int) ([]any, []int) {
-	out := make([]any, 0, len(got))
-	from := make([]int, 0, len(got))
+func permuted(want, got []any, order []int) ([]any, []any, listMove) {
+	w, g := make([]any, 0, len(want)), make([]any, 0, len(got))
+	m := listMove{spot: make([]int, 0, len(want)), from: make([]int, 0, len(got))}
 	used := make([]bool, len(got))
-	for _, j := range order {
+	for i, j := range order {
 		if j >= 0 {
-			out = append(out, got[j])
-			from = append(from, j)
+			w, g = append(w, want[i]), append(g, got[j])
+			m.spot, m.from = append(m.spot, i), append(m.from, j)
 			used[j] = true
 		}
 	}
-	for j, g := range got {
-		if !used[j] {
-			out = append(out, g)
-			from = append(from, j)
+	for i, j := range order {
+		if j < 0 {
+			w, m.spot = append(w, want[i]), append(m.spot, i)
 		}
 	}
-	return out, from
+	for j, it := range got {
+		if !used[j] {
+			g, m.from = append(g, it), append(m.from, j)
+		}
+	}
+	return w, g, m
 }
 
-func replayPath(path string, moves map[string][]int) string {
+func alignedPaths(path string, moves map[string]listMove) (string, string) {
 	if len(moves) == 0 {
-		return ""
+		return path, ""
 	}
-	segs := chain.SplitPath(path)
-	aligned, replay, moved := "", "", false
-	for _, seg := range segs {
-		if from, ok := moves[aligned]; ok {
-			if i, err := strconv.Atoi(seg); err == nil && i >= 0 && i < len(from) {
-				if from[i] != i {
+	aligned, spot, replay, moved := "", "", "", false
+	for _, seg := range chain.SplitPath(path) {
+		if m, ok := moves[aligned]; ok {
+			if i, err := strconv.Atoi(seg); err == nil && i >= 0 && i < len(m.spot) && i < len(m.from) {
+				if m.from[i] != m.spot[i] {
 					moved = true
 				}
 				aligned = pathmask.Join(aligned, seg)
-				replay = pathmask.Join(replay, pathmask.IndexKey(from[i]))
+				spot = pathmask.Join(spot, pathmask.IndexKey(m.spot[i]))
+				replay = pathmask.Join(replay, pathmask.IndexKey(m.from[i]))
 				continue
 			}
 		}
 		aligned = pathmask.Join(aligned, seg)
+		spot = pathmask.Join(spot, seg)
 		replay = pathmask.Join(replay, seg)
 	}
 	if !moved {
-		return ""
+		return spot, ""
 	}
-	return replay
+	return spot, replay
 }
 
 func (r *Report) noteReordered(spot *store.SafeSpot, rec *runner.Record, extra []string, fx *Fixtures, requests []Change) {

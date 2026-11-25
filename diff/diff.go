@@ -336,14 +336,14 @@ func compareMasking(spot *store.SafeSpot, rec *runner.Record, extra []string, as
 		a, errA := decode(want.Response)
 		b, errB := decode(got.Response)
 		var stepChanges []Change
-		moves := map[string][]int{}
+		moves := map[string]listMove{}
 		if errA != nil || errB != nil {
 			stepChanges = compareStep(want, got)
 		} else {
 			known := renamer(idRenames(idPairs))
 			declared := unorderedSet(want.Unordered, got.Unordered, assumed[want.ID])
 			if len(declared) > 0 {
-				b = reorderUnordered(a, b, "", declared, known, moves)
+				a, b = reorderUnordered(a, b, "", declared, known, moves)
 			}
 			if assumed == nil {
 				reorderCandidates(a, b, "", declared, known, func(p string) {
@@ -352,7 +352,7 @@ func compareMasking(spot *store.SafeSpot, rec *runner.Record, extra []string, as
 			}
 			walk(a, b, "", func(c Change) {
 				c.Step = want.ID
-				c.ReplayPath = replayPath(c.Path, moves)
+				c.Path, c.ReplayPath = alignedPaths(c.Path, moves)
 				stepChanges = append(stepChanges, c)
 			})
 		}
@@ -392,9 +392,13 @@ func compareMasking(spot *store.SafeSpot, rec *runner.Record, extra []string, as
 			}
 		}
 		if errA == nil && errB == nil {
+			from := len(idPairs)
 			collectIDPairs(want.ID, a, b, "", stepMask, &idPairs)
+			for k := from; k < len(idPairs); k++ {
+				idPairs[k].path, _ = alignedPaths(idPairs[k].path, moves)
+			}
 			sent, _ := decode(got.Request)
-			rep.compared = append(rep.compared, comparedStep{id: want.ID, want: a, got: b, sent: sent, mask: stepMask})
+			rep.compared = append(rep.compared, comparedStep{id: want.ID, want: a, got: b, sent: sent, mask: stepMask, moves: moves})
 		}
 	}
 	rep.applyRenaming(idPairs)

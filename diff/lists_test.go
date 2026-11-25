@@ -116,6 +116,24 @@ func TestAChangedItemOfAnUnorderedListNamesItsIndexInTheReplay(t *testing.T) {
 	}
 }
 
+func TestAnItemDroppedFromAnUnorderedListLeavesTheOthersPairedWithThemselves(t *testing.T) {
+	compare := func(want, got string) []diff.Change {
+		step := func(body string) []*runner.StepRecord {
+			return []*runner.StepRecord{{ID: "r", Call: "S/Fetch", Status: runner.StatusPassed, Unordered: []string{"tags", "rows"}, Response: []byte(body)}}
+		}
+		spot := &store.SafeSpot{Chain: "c", RunID: "spot", Steps: step(want)}
+		rec := &runner.Record{RunID: "run", Chain: "c", Status: runner.StatusPassed, Steps: step(got)}
+		return diff.Compare(spot, rec).Changes
+	}
+	if got := compare(`{"tags":["a","b","c"]}`, `{"tags":["c","a"]}`); len(got) != 1 || got[0].Kind != diff.KindLength {
+		t.Errorf("b was dropped and a and c are unchanged, so only the length changed: %+v", got)
+	}
+	got := compare(`{"rows":[{"k":"a","v":1},{"k":"b","v":1},{"k":"c","v":1}]}`, `{"rows":[{"k":"c","v":2},{"k":"a","v":1}]}`)
+	if len(got) != 2 || got[0].Kind != diff.KindLength || got[1].Path != "rows.2.v" || got[1].ReplayPath != "rows.0.v" {
+		t.Errorf("b was dropped and c's v went from 1 to 2, named at c's index in the safe spot and in the replay: %+v", got)
+	}
+}
+
 func reorderedFailingRun() *runner.Record {
 	rec := listRun(listRunReversed, nil)
 	list := rec.Steps[2]

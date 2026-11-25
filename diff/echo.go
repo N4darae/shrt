@@ -14,6 +14,7 @@ type comparedStep struct {
 	want, got any
 	sent      any
 	mask      *pathmask.Masker
+	moves     map[string]listMove
 }
 
 func idRenames(pairs []idPair) [][2]string {
@@ -146,7 +147,8 @@ func walkRenamedText(steps []comparedStep, r *renaming, visit func(step, path, w
 					return
 				}
 				if renamed := r.Replace(w); renamed != w {
-					visit(st.id, pathOr(path), w, g, renamed)
+					at, _ := alignedPaths(path, st.moves)
+					visit(st.id, pathOr(at), w, g, renamed)
 				}
 			}
 		}
