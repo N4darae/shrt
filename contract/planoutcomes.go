@@ -26,7 +26,11 @@ func (p *Plan) assertOutcomes(lib *Library) {
 		if !ok || len(DeclaredFacts(c)) == 0 {
 			continue
 		}
-		if extra := p.outcomeExpectations(st, m, c); len(extra) > 0 {
+		extra := p.outcomeExpectations(st, m, c)
+		if len(extra) == 0 {
+			extra = exportedFieldExpectations(m, c)
+		}
+		if len(extra) > 0 {
 			st.Expect = append(st.Expect, extra...)
 			ids = append(ids, st.ID)
 		}
@@ -312,4 +316,18 @@ func (p *Plan) batchOutcomes(st *chain.Step, m *catalog.Method, c *RPCContract) 
 
 func itoa(i int) string {
 	return strconv.Itoa(i)
+}
+
+func exportedFieldExpectations(m *catalog.Method, c *RPCContract) []chain.Expectation {
+	if chain.IsReadOnlyCall(m.FullName) {
+		return nil
+	}
+	out := []chain.Expectation{}
+	fields := catalog.DescribeMessage(m.Output()).Fields
+	for _, name := range DeclaredFacts(c) {
+		if f := fieldByName(fields, name); f != nil && (f.Kind == "string" || f.Kind == "enum") && !f.Repeated && f.MapKey == "" {
+			out = append(out, chain.Expectation{Path: f.Name, NotEmpty: true})
+		}
+	}
+	return out
 }
