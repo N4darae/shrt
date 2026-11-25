@@ -18,7 +18,15 @@ var (
 	shapeNegative  = regexp.MustCompile(`(?i)\bnegative\b|\bbelow zero\b|\bless than zero\b`)
 	shapeAt        = regexp.MustCompile(`(?i)@|\bat[- ]?(?:sign|symbol|character|char|mark)\b`)
 	invalidArgCode = "invalid_argument"
+	invalidReason  = regexp.MustCompile(`^(?:Invalid(?:Argument|Request|Input)|ValidationFailed|BadRequest)$`)
 )
+
+func malformedFailure(f Failure) bool {
+	if f.Code != 0 || f.Unreachable != "" {
+		return false
+	}
+	return f.ConnectCode == invalidArgCode || f.ConnectCode == "" && invalidReason.MatchString(camelReason(f.Reason))
+}
 
 type shapeCase struct {
 	path  string
@@ -44,7 +52,7 @@ func (p *Plan) probeShapes(lib *Library, isTarget func(*chain.Step) bool) {
 		covered := map[string]bool{}
 		declared := false
 		for _, f := range lib.AllFailures(st.Call) {
-			if f.ConnectCode != invalidArgCode || f.Code != 0 || f.Unreachable != "" {
+			if !malformedFailure(f) {
 				continue
 			}
 			declared = true
@@ -74,13 +82,13 @@ func (p *Plan) probeShapes(lib *Library, isTarget func(*chain.Step) bool) {
 			}
 		}
 		if len(required) > 0 {
-			p.gap("step %s: %s %s required, but no invalid_argument failure has field: naming %s, so no probe sends a "+
+			p.gap("step %s: %s %s required, but no invalid_argument failure (connect_code: invalid_argument, or reason: INVALID_ARGUMENT) has field: naming %s, so no probe sends a "+
 				"request without %s: declare that failure", st.ID, strings.Join(required, ", "), pluralIs(len(required)),
 				pluralVerb(len(required), "it", "them"), pluralVerb(len(required), "it", "them"))
 		}
 		if !declared && !c.IsUnfilled("required") && len(c.Required) == 0 {
 			p.gap("step %s: nothing in its contract declares a required field or a format (required:, or a failure with "+
-				"connect_code: invalid_argument), so no malformed request was planned: the plan does not guess what the "+
+				"connect_code: invalid_argument or reason: INVALID_ARGUMENT), so no malformed request was planned: the plan does not guess what the "+
 				"handler validates", st.ID)
 		}
 	}
