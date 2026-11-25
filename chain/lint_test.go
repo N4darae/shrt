@@ -259,6 +259,45 @@ func deprecatedCatalog(t *testing.T) *catalog.Catalog {
 	return cat
 }
 
+func TestAFoldedPathToAFieldTheRecordHoldsCapitalisedIsAnErrorNotAWarning(t *testing.T) {
+	fds := &descriptorpb.FileDescriptorSet{}
+	if err := proto.Unmarshal(catalogtest.Descriptor(), fds); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range fds.File[0].MessageType {
+		for _, fd := range m.Field {
+			if m.GetName() == "FetchResponse" && fd.GetName() == "name" {
+				fd.Name, fd.JsonName = proto.String("UserName"), proto.String("UserName")
+			}
+		}
+	}
+	raw, err := proto.Marshal(fds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat, err := catalog.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, sev := range map[string]string{"user_name": sevE, "username": sevE, "UserName": ""} {
+		c := &chain.Chain{Name: "t", Steps: []*chain.Step{{ID: "fetch", Call: "ThingService/Fetch", Body: map[string]any{"id": "1"},
+			Expect: []chain.Expectation{{Path: path, Equals: "ann"}}}}}
+		if err := c.Normalize(); err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		for _, is := range chain.Lint(c, cat) {
+			if is.Kind == chain.KindInexactPath {
+				got = is.Severity
+			}
+		}
+		passed := c.Steps[0].Expect[0].Evaluate(map[string]any{"UserName": "ann"}).Passed
+		if got != sev || passed != (sev != sevE) {
+			t.Errorf("%s: inexact-path severity %q, want %q; it reads the record: %v", path, got, sev, passed)
+		}
+	}
+}
+
 const orderEchoYAML = `apiVersion: shrt/v1
 name: echo
 vars:

@@ -659,7 +659,7 @@ func inexactRefIssue(stepID string, r Ref, responses map[string]*catalog.Method)
 	if path == "" || path == "response" || path == "request" {
 		return Issue{}, false
 	}
-	exact, inexact := inexactPath(schema.Fields, path)
+	exact, inexact, unread := inexactPath(schema.Fields, path)
 	if !inexact {
 		return Issue{}, false
 	}
@@ -667,10 +667,7 @@ func inexactRefIssue(stepID string, r Ref, responses map[string]*catalog.Method)
 	if strings.HasPrefix(r.Expr, "steps.") {
 		want = "${steps." + r.Head + "." + section + exact + "}"
 	}
-	return Issue{Step: stepID, Severity: SeverityWarn, Kind: KindInexactPath, Message: fmt.Sprintf(
-		"${%s} reads %q, which matches a field of %s only by folding case and separators; the field is %q. It "+
-			"resolves at run time, but a reader, a grep and a diff against the proto see a name the message does not "+
-			"declare: write %s", r.Expr, path, message.FullName(), exact, want)}, true
+	return inexactPathIssue(stepID, fmt.Sprintf("${%s} reads %q", r.Expr, path), string(message.FullName()), exact, want, unread), true
 }
 
 func refPathIssue(stepID string, r Ref, responses map[string]*catalog.Method) (Issue, bool) {
@@ -799,8 +796,8 @@ func lintExpectPaths(s *Step, m *catalog.Method) []Issue {
 		}
 		absent := e.Exists != nil && !*e.Exists
 		if catalog.HasResponsePath(schema.Fields, SplitPath(e.Path)) {
-			if exact, inexact := inexactPath(schema.Fields, e.Path); inexact {
-				issues = append(issues, inexactPathIssue(s.ID, fmt.Sprintf("expect path %q", e.Path), exact, m))
+			if exact, inexact, unread := inexactPath(schema.Fields, e.Path); inexact {
+				issues = append(issues, inexactPathIssue(s.ID, fmt.Sprintf("expect path %q", e.Path), string(m.Output().FullName()), exact, strconv.Quote(exact), unread))
 			}
 			if at, ok := catalog.ResponseMissingIndex(schema.Fields, SplitPath(e.Path)); ok {
 				if absent {
@@ -952,8 +949,8 @@ func lintExports(s *Step, m *catalog.Method) []Issue {
 	sort.Strings(names)
 	for _, name := range names {
 		path := s.Export[name]
-		if exact, inexact := inexactPath(schema.Fields, path); inexact {
-			issues = append(issues, inexactPathIssue(s.ID, fmt.Sprintf("export %q reads %q", name, path), exact, m))
+		if exact, inexact, unread := inexactPath(schema.Fields, path); inexact {
+			issues = append(issues, inexactPathIssue(s.ID, fmt.Sprintf("export %q reads %q", name, path), string(m.Output().FullName()), exact, strconv.Quote(exact), unread))
 		}
 		if !catalog.HasResponsePath(schema.Fields, SplitPath(path)) {
 			issues = append(issues, Issue{
@@ -1018,9 +1015,10 @@ func lintExportNames(c *Chain) []Issue {
 	return issues
 }
 
-func inexactPath(fields []*catalog.Field, path string) (string, bool) {
+func inexactPath(fields []*catalog.Field, path string) (string, bool, bool) {
 	segs := SplitPath(path)
 	out := make([]string, 0, len(segs))
+	unread := false
 	for i, seg := range segs {
 		if isDigits(seg) {
 			out = append(out, seg)
@@ -1041,9 +1039,12 @@ func inexactPath(fields []*catalog.Field, path string) (string, bool) {
 					break
 				}
 			}
+			if _, read := namecase.LookupKey(map[string]any{spelled: nil}, seg); f != nil && !read {
+				unread = true
+			}
 		}
 		if f == nil {
-			return "", false
+			return "", false, false
 		}
 		out = append(out, spelled)
 		if f.Truncated || f.MapKey != "" {
@@ -1053,14 +1054,16 @@ func inexactPath(fields []*catalog.Field, path string) (string, bool) {
 		fields = f.Fields
 	}
 	exact := strings.Join(out, ".")
-	return exact, exact != strings.Join(segs, ".")
+	return exact, exact != strings.Join(segs, "."), unread
 }
 
-func inexactPathIssue(stepID, what, exact string, m *catalog.Method) Issue {
-	return Issue{Step: stepID, Severity: SeverityWarn, Kind: KindInexactPath, Message: fmt.Sprintf(
-		"%s, which matches a field of %s only by folding case and separators; the field is %q. It resolves "+
-			"at run time, but a reader, a grep and a diff against the proto see a name the message does not "+
-			"declare: write %q", what, m.Output().FullName(), exact, exact)}
+func inexactPathIssue(stepID, what, message, exact, write string, unread bool) Issue {
+	severity, how := SeverityWarn, "It resolves at run time, but a reader, a grep and a diff against the proto see a name the message does not declare"
+	if unread {
+		severity, how = SeverityError, "It does NOT resolve at run time: the record holds the field under that name, which is read only when written exactly"
+	}
+	return Issue{Step: stepID, Severity: severity, Kind: KindInexactPath, Message: fmt.Sprintf(
+		"%s, which matches a field of %s only by folding case and separators; the field is %q. %s: write %s", what, message, exact, how, write)}
 }
 
 func ExternalInputs(c *Chain) (vars []string, env []string) {
