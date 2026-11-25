@@ -168,7 +168,7 @@ func bodyNode(fields []*catalog.Field, example map[string]any) *yaml.Node {
 
 func defaultID(name string) string {
 	var b strings.Builder
-	for i, r := range name {
+	for i, r := range camelReason(name) {
 		if r >= 'A' && r <= 'Z' {
 			if i > 0 {
 				b.WriteByte('_')

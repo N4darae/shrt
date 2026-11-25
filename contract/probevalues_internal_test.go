@@ -20,3 +20,11 @@ func TestAScreamingReasonIsReadAsAUniquenessRefusal(t *testing.T) {
 		t.Error("INVALID_ARGUMENT is no uniqueness refusal")
 	}
 }
+
+func TestAStepIdFromAnUpperCaseReasonReadsAsWords(t *testing.T) {
+	for in, want := range map[string]string{"OVERPAYMENT": "overpayment", "SLOT_FULL": "slot_full", "SlotFull": "slot_full", "BookAppointment": "book_appointment"} {
+		if got := defaultID(in); got != want {
+			t.Errorf("defaultID(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
