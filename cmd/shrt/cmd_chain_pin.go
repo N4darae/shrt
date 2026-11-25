@@ -49,7 +49,8 @@ func chainPin(ctx context.Context, args []string) error {
 	if c.SourcePath == "" {
 		return fmt.Errorf("%s has no source file to rewrite", c.Name)
 	}
-	written, moved := []string{}, []string{}
+	written, moved, cut := []string{}, []string{}, []string{}
+	var original []string
 	source := shownPath(c.SourcePath)
 	report := func() {
 		if len(moved) > 0 {
@@ -62,7 +63,7 @@ func chainPin(ctx context.Context, args []string) error {
 				return err
 			}
 		}
-		done, gone, err := pinRound(ctx, e, c, ref, round)
+		done, gone, err := pinRound(ctx, e, c, ref, round, &original, &cut)
 		if done != "" {
 			written, moved = append(written, done), append(moved, gone)
 			continue
@@ -118,7 +119,7 @@ func noteMovedSteps(path, line string) error {
 	return writeSliceFile(path, c)
 }
 
-func pinRound(ctx context.Context, e *env, c *chain.Chain, ref string, round int) (string, string, error) {
+func pinRound(ctx context.Context, e *env, c *chain.Chain, ref string, round int, original, cut *[]string) (string, string, error) {
 	rec, _ := newestRecordReaching(e, c.Name, "", "", false)
 	if rec == nil || rec.ChainDigest != c.Digest() || !ranEveryStep(c, rec) {
 		out, runErr := quietly(func() error { return runRun(ctx, []string{ref, "-keep-going", "-quiet"}) })
@@ -146,7 +147,16 @@ func pinRound(ctx context.Context, e *env, c *chain.Chain, ref string, round int
 	if len(failing) == 0 {
 		return "", "", fmt.Errorf("not pinned: no step of run %s failed an expectation, and kept_red pins failed expectations only", rec.RunID)
 	}
-	if other := slicesWithout(failedSteps(rec), failing); len(other) > 0 {
+	knock := []string{}
+	if *original == nil {
+		*original = failedSteps(rec)
+	} else if knock = slicesWithout(failedSteps(rec), *original); len(slicesWithout(failing, knock)) == 0 {
+		return "", "", fmt.Errorf("not pinned: %s passed before %s left %s and fail only since, so they depend on what it did: "+
+			"they are knock-ons of that cut, not defects to keep red. Move them into its slice by hand, or restore %s from version control",
+			strings.Join(knock, ", "), strings.Join(*cut, ", "), c.Name, shownPath(c.SourcePath))
+	}
+	failing = slicesWithout(failing, knock)
+	if other := slicesWithout(slicesWithout(failedSteps(rec), failing), knock); len(other) > 0 {
 		return "", "", fmt.Errorf("not pinned: %s in run %s errored rather than failed an expectation, so no kept_red can pin it: shrt run %s says why",
 			strings.Join(other, ", "), rec.RunID, ref)
 	}
@@ -194,6 +204,7 @@ func pinRound(ctx context.Context, e *env, c *chain.Chain, ref string, round int
 		return "", "", fmt.Errorf("%s is written kept red, but %s was not rewritten without %s: %v", shownPath(slicePath), c.Name, strings.Join(steps, ", "), err)
 	}
 	gone, line := movedSteps(c, pinned, steps)
+	*cut = append(*cut, steps...)
 	if err := noteMovedSteps(c.SourcePath, line); err != nil {
 		return "", "", fmt.Errorf("%s is written kept red and %s rewritten without %s, but its description was not updated: %v",
 			shownPath(slicePath), c.Name, strings.Join(steps, ", "), err)

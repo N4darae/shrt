@@ -231,43 +231,29 @@ steps:
           equals: SUCCESS
 `
 
-func TestChainPinGivesSeparateDefectsTheirOwnSliceAndLeavesTheChainGreen(t *testing.T) {
+func TestChainPinGivesSeparateDefectsTheirOwnSliceAndStopsAtAKnockOnOfItsCut(t *testing.T) {
 	shop := newFakeShop()
 	shop.cancelConfirmedBug = true
 	chdirToFakeShop(t, shop)
 	writeFile(t, ".shrt/chains/probe-two.yaml", pinTwoDefectsChain)
 	var err error
 	out := captureStdout(t, func() { err = chainPin(context.Background(), []string{"probe-two"}) })
-	if err != nil {
-		t.Fatalf("pin: %v\n%s", err, out)
+	if err == nil || !strings.Contains(err.Error(), "confirm_big passed before add_stock_extra") {
+		t.Fatalf("confirm_big needs the stock add_stock_extra added, so pin names it a knock-on of that cut: %v\n%s", err, out)
 	}
-	pins := map[string][]string{}
-	for _, target := range []string{"add_stock_extra", "confirm_big", "cancel_confirmed"} {
+	for _, target := range []string{"add_stock_extra", "cancel_confirmed"} {
 		c, err := chain.LoadFile(".shrt/chains/probe-two-slice-" + target + ".yaml")
 		if err != nil {
 			t.Fatalf("each defect gets a slice of its own: %v\n%s", err, out)
 		}
 		for _, k := range c.KeptRed {
-			if !containsStr(pins[target], k.Step) {
-				pins[target] = append(pins[target], k.Step)
+			if k.Step != target {
+				t.Fatalf("slice of %s keeps red only its own step, got %s\n%s", target, k.Step, out)
 			}
 		}
-		if len(pins[target]) != 1 || pins[target][0] != target {
-			t.Fatalf("slice of %s keeps red only its own step, got %v\n%s", target, pins[target], out)
-		}
 	}
-	rest, err := chain.LoadFile(".shrt/chains/probe-two.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, gone := range []string{"add_stock_extra", "confirm_big", "cancel_confirmed"} {
-		if _, left := rest.Step(gone); left {
-			t.Fatalf("the chain no longer runs %s:\n%s", gone, out)
-		}
-	}
-	captureStdout(t, func() { err = runRun(context.Background(), []string{"probe-two", "-quiet"}) })
-	if err != nil {
-		t.Fatalf("after one pin the rewritten chain runs green: %v", err)
+	if _, statErr := os.Stat(".shrt/chains/probe-two-slice-confirm_big.yaml"); statErr == nil {
+		t.Fatalf("the knock-on gets no slice of its own:\n%s", out)
 	}
 }
 
@@ -943,5 +929,47 @@ func TestPinPutsListReadsThatIgnoreTheSameFilterInOneSlice(t *testing.T) {
 	}
 	if got := strings.Join(pinGroup(c, rec, []string{"list_pending", "list_cancelled", "list_totals"}), ","); got != "list_pending,list_cancelled" {
 		t.Fatalf("one slice for the filter the rpc ignores, another for the other defect: %s", got)
+	}
+}
+
+const pinKnockOnChain = `apiVersion: shrt/v1
+name: probe-knock
+steps:
+    - id: create_product
+      call: ProductService/CreateProduct
+      body:
+        sku: sku-${vars.tag}-knock
+        price_minor: "100"
+      expect:
+        - path: status.code
+          equals: SUCCESS
+    - id: add_stock_bad
+      call: StockService/AddStock
+      body:
+        id_product: ${create_product.product.id_product}
+        qty: "50"
+      expect:
+        - path: qty_on_hand
+          equals: "999"
+    - id: add_stock_after
+      call: StockService/AddStock
+      body:
+        id_product: ${create_product.product.id_product}
+        qty: "50"
+      expect:
+        - path: qty_on_hand
+          equals: "100"
+`
+
+func TestChainPinDoesNotKeepRedAStepThatFailsOnlyBecauseOfItsOwnCut(t *testing.T) {
+	chdirToFakeShop(t, newFakeShop())
+	writeFile(t, ".shrt/chains/probe-knock.yaml", pinKnockOnChain)
+	var err error
+	out := captureStdout(t, func() { err = chainPin(context.Background(), []string{"probe-knock"}) })
+	if err == nil || !strings.Contains(err.Error(), "add_stock_after passed before add_stock_bad left probe-knock") {
+		t.Fatalf("a step that passed before the cut is a knock-on of it, not a defect: %v\n%s", err, out)
+	}
+	if _, statErr := os.Stat(".shrt/chains/probe-knock-slice-add_stock_after.yaml"); statErr == nil {
+		t.Fatalf("no slice keeps a knock-on red:\n%s", out)
 	}
 }
