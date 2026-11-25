@@ -59,7 +59,20 @@ func otherValue(v any, kind, marker string) (any, bool) {
 	if at := strings.LastIndex(text, "@"); at > 0 && !strings.Contains(text[at:], "}") {
 		return text[:at] + "-" + marker + text[at:], true
 	}
+	if digits(text) {
+		last := text[len(text)-1]
+		return text[:len(text)-1] + string('0'+(last-'0'+1)%10), true
+	}
 	return text + "-" + marker, true
+}
+
+func digits(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return s != ""
 }
 
 func numericValue(v any) (int64, bool) {
