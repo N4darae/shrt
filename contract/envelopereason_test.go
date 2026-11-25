@@ -1,6 +1,7 @@
 package contract_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/N4darae/shrt/catalog/catalogtest"
@@ -37,4 +38,34 @@ rpcs:
 		}
 	}
 	t.Fatalf("the duplicate probe expects error.code ALREADY_EXISTS, not only a code other than OK: %v", p.Notes)
+}
+
+func TestAPlanSaysWhichDeclaredFailuresNoStepChecks(t *testing.T) {
+	o, err := contract.LoadOverlayBytes("test.yaml", []byte(`apiVersion: shrt/contract/v1
+domain: test
+rpcs:
+    shrt.test.v1.ThingService/Create:
+        summary: Create a thing.
+        required: [name]
+        fields:
+            name:
+                value: widget ${vars.tag}
+        failures:
+            - reason: INVALID_ARGUMENT
+              field: name
+              when: name is empty
+            - reason: STORE_FULL
+              when: the store already holds a hundred things
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := contract.BuildPlan("shrt.test.v1.ThingService/Create", contract.NewLibrary([]*contract.Overlay{o}), catalogtest.New(), "t")
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := strings.Join(p.Notes, "\n")
+	if !strings.Contains(notes, "no planned step expects STORE_FULL") || strings.Contains(notes, "no planned step expects INVALID_ARGUMENT") || strings.Contains(notes, "STORE_FULL, INVALID_ARGUMENT") {
+		t.Fatalf("the gap names STORE_FULL, which no step reaches, and not INVALID_ARGUMENT, which a probe checks:\n%s", notes)
+	}
 }

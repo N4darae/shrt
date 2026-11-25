@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -189,6 +190,7 @@ func BuildPlanWith(targets []string, lib *Library, cat *catalog.Catalog, name st
 	p.noteRepeatedTargets(nodes, repeats, lib)
 	p.noteAliasSiblings(edges)
 	p.noteRequirements()
+	p.noteUnprobedFailures(lib, targetSteps)
 	p.noteIsolation()
 	p.noteStreamingTargets()
 	p.maskUnscopedLists()
@@ -1266,4 +1268,36 @@ func (p *Plan) oneItemOf(schema *catalog.Schema, name string, ref Ref) bool {
 	}
 	source, ok := catalog.FieldAt(catalog.DescribeMessage(m.Output()).Fields, chain.SplitPath(ref.Path))
 	return ok && !source.Repeated
+}
+
+func (p *Plan) noteUnprobedFailures(lib *Library, targets map[string]bool) {
+	asserted := map[string]bool{}
+	for _, st := range p.Chain.Steps {
+		for _, e := range st.Expect {
+			if e.Equals != nil {
+				asserted[namecase.Fold(chain.Stringify(e.Equals))] = true
+			}
+		}
+	}
+	for _, st := range p.Chain.Steps {
+		if !targets[st.ID] || p.isLogin(st.Call) {
+			continue
+		}
+		missing := []string{}
+		for _, f := range lib.AllFailures(st.Call) {
+			switch {
+			case f.Unreachable != "" || f.PendingDeploy != "":
+			case f.Reason != "" && asserted[namecase.Fold(f.Reason)], f.ConnectCode != "" && asserted[namecase.Fold(f.ConnectCode)],
+				f.Code != 0 && asserted[fmt.Sprint(f.Code)]:
+			case !slices.Contains(missing, f.Label()):
+				missing = append(missing, f.Label())
+			}
+		}
+		if len(missing) > 0 {
+			p.gap("step %s: no planned step expects %s, so the plan never checks %s: they need a request or a state "+
+				"the plan does not build (a status the record must be in, a capacity used up, a time passed); write a step "+
+				"that sets it up, or mark the failure unreachable: with why", st.ID, strings.Join(missing, ", "),
+				pluralVerb(len(missing), "it", "them"))
+		}
+	}
 }
