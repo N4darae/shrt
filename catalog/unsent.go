@@ -62,6 +62,9 @@ func fieldByJSONKey(md protoreflect.MessageDescriptor, key string) protoreflect.
 	if fd := fields.ByName(protoreflect.Name(key)); fd != nil {
 		return fd
 	}
+	if fd := fields.ByTextName(key); fd != nil {
+		return fd
+	}
 	return fields.ByJSONName(key)
 }
 

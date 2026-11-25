@@ -10,6 +10,7 @@ import (
 
 	"github.com/N4darae/shrt/catalog"
 	"github.com/N4darae/shrt/catalog/catalogtest"
+	"github.com/N4darae/shrt/namecase"
 )
 
 func TestUnsentDefaultOnlyForProto3ZeroValues(t *testing.T) {
@@ -90,5 +91,37 @@ func TestAnUnsentFieldWithPresenceIsItsDefaultAsNull(t *testing.T) {
 		if catalog.UnsentDefault(md, "note", "") {
 			t.Errorf("%s: a field with presence holding \"\" was sent", pkg)
 		}
+	}
+}
+
+func TestAGroupFieldIsNamedAsTheRecordHoldsIt(t *testing.T) {
+	str, group := descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum(), descriptorpb.FieldDescriptorProto_TYPE_GROUP.Enum()
+	optional := descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum()
+	cat := parseFiles(t, &descriptorpb.FileDescriptorProto{
+		Name: proto.String("g.proto"), Package: proto.String("g"), Syntax: proto.String("proto2"),
+		MessageType: []*descriptorpb.DescriptorProto{{
+			Name:       proto.String("Reply"),
+			Field:      []*descriptorpb.FieldDescriptorProto{{Name: proto.String("mygroup"), Number: proto.Int32(1), Type: group, Label: optional, TypeName: proto.String(".g.Reply.MyGroup")}},
+			NestedType: []*descriptorpb.DescriptorProto{{Name: proto.String("MyGroup"), Field: []*descriptorpb.FieldDescriptorProto{{Name: proto.String("code"), Number: proto.Int32(2), Type: str, Label: optional}}}},
+		}},
+	})
+	md := messageOf(t, cat, "g.Reply")
+	record, err := cat.Canonicalize(md, []byte(`{"MyGroup":{"code":"OK"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v map[string]any
+	if err := json.Unmarshal(record, &v); err != nil {
+		t.Fatal(err)
+	}
+	name := catalog.DescribeMessage(md).Fields[0].Name
+	if _, ok := namecase.LookupKey(v, name); !ok {
+		t.Errorf("the schema names the group %q, which the record %s does not hold", name, record)
+	}
+	if unknown := catalog.UnknownFields(md, record); len(unknown) > 0 {
+		t.Errorf("the record's own group key is reported undeclared: %v", unknown)
+	}
+	if scaffold := catalog.Scaffold(md); scaffold["MyGroup"] == nil {
+		t.Errorf("a scaffold writes the group as protojson reads it: %v", scaffold)
 	}
 }

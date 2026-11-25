@@ -57,14 +57,11 @@ func walkNames(md protoreflect.MessageDescriptor, v any, at string) string {
 	sort.Strings(keys)
 	fields := md.Fields()
 	for _, k := range keys {
-		fd := fields.ByName(protoreflect.Name(k))
-		if fd == nil {
-			fd = fields.ByJSONName(k)
-		}
+		fd := fieldByJSONKey(md, k)
 		if fd == nil {
 			names := make([]string, 0, fields.Len())
 			for i := 0; i < fields.Len(); i++ {
-				names = append(names, string(fields.Get(i).Name()))
+				names = append(names, fields.Get(i).TextName())
 			}
 			return fmt.Sprintf("%q is not a field of %s; %s", at+k, md.FullName(), namesHint(k, names, "fields"))
 		}
@@ -199,16 +196,12 @@ func collectUnknownEnums(md protoreflect.MessageDescriptor, v any, at []string, 
 	if !ok || strings.HasPrefix(string(md.FullName()), "google.protobuf.") {
 		return
 	}
-	fields := md.Fields()
 	for k, inner := range obj {
-		fd := fields.ByName(protoreflect.Name(k))
-		if fd == nil {
-			fd = fields.ByJSONName(k)
-		}
+		fd := fieldByJSONKey(md, k)
 		if fd == nil {
 			continue
 		}
-		here := append(append([]string{}, at...), string(fd.Name()))
+		here := append(append([]string{}, at...), fd.TextName())
 		switch {
 		case fd.IsMap():
 			m, ok := inner.(map[string]any)
@@ -309,12 +302,8 @@ func collectUnknown(md protoreflect.MessageDescriptor, v any, at string, seen ma
 	if !ok || strings.HasPrefix(string(md.FullName()), "google.protobuf.") {
 		return
 	}
-	fields := md.Fields()
 	for k, inner := range obj {
-		fd := fields.ByName(protoreflect.Name(k))
-		if fd == nil {
-			fd = fields.ByJSONName(k)
-		}
+		fd := fieldByJSONKey(md, k)
 		if fd == nil {
 			if !seen[at+k] {
 				seen[at+k] = true
@@ -325,7 +314,7 @@ func collectUnknown(md protoreflect.MessageDescriptor, v any, at string, seen ma
 		if fd.Kind() != protoreflect.MessageKind && fd.Kind() != protoreflect.GroupKind {
 			continue
 		}
-		name := string(fd.Name())
+		name := fd.TextName()
 		switch {
 		case fd.IsMap():
 			if m, ok := inner.(map[string]any); ok && fd.MapValue().Message() != nil {

@@ -64,7 +64,7 @@ func (d *describer) fields(md protoreflect.MessageDescriptor, depth int) []*Fiel
 
 func (d *describer) field(fd protoreflect.FieldDescriptor, depth int) *Field {
 	f := &Field{
-		Name:     string(fd.Name()),
+		Name:     fd.TextName(),
 		JSONName: fd.JSONName(),
 		Number:   int32(fd.Number()),
 		Kind:     fd.Kind().String(),

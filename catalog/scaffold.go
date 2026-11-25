@@ -32,7 +32,7 @@ func scaffoldMessage(md protoreflect.MessageDescriptor, depth int, seen map[stri
 		if od := realOneof(fd); od != nil && OneofMember(od, opts.Prefer) != fd {
 			continue
 		}
-		out[string(fd.Name())] = scaffoldValue(fd, depth, seen, opts)
+		out[fd.TextName()] = scaffoldValue(fd, depth, seen, opts)
 	}
 	return out
 }
