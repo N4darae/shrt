@@ -9,3 +9,14 @@ func TestAnOtherValueKeepsTheShapeOfADigitString(t *testing.T) {
 		}
 	}
 }
+
+func TestAScreamingReasonIsReadAsAUniquenessRefusal(t *testing.T) {
+	for reason, want := range map[string]string{"ALREADY_EXISTS": "", "EMAIL_TAKEN": "Email", "DUPLICATE_SKU": "Sku", "EmailTaken": "Email"} {
+		if noun, ok := uniquenessNoun(Failure{Reason: reason}); !ok || noun != want {
+			t.Errorf("%s: got %q %v, want %q", reason, noun, ok, want)
+		}
+	}
+	if _, ok := uniquenessNoun(Failure{Reason: "INVALID_ARGUMENT"}); ok {
+		t.Error("INVALID_ARGUMENT is no uniqueness refusal")
+	}
+}

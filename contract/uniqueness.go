@@ -15,6 +15,7 @@ import (
 var (
 	duplicateReason = regexp.MustCompile(`^(?:Duplicate|NonUnique|NotUnique)([A-Z][A-Za-z0-9]*)$`)
 	takenReason     = regexp.MustCompile(`^([A-Z][A-Za-z0-9]*?)(?:AlreadyExists|AlreadyTaken|AlreadyInUse|AlreadyUsed|Exists|Taken|Duplicate|Duplicated|InUse|NotUnique)$`)
+	bareTaken       = regexp.MustCompile(`^(?:AlreadyExists|AlreadyTaken|AlreadyInUse|AlreadyUsed|Duplicate|Duplicated|NotUnique)$`)
 	uniqueWhen      = regexp.MustCompile(`(?i)\bunique\b|\bduplicate\b`)
 	caseIgnored     = regexp.MustCompile(`(?i)ignor\w*\s+(?:the\s+)?(?:letter\s+)?case|case[- ]?insensitiv|regardless\s+of\s+(?:letter\s+)?case|(?:in|of)\s+any\s+(?:letter\s+)?case`)
 	freshValueRef   = regexp.MustCompile(`\$\{\s*(?:uuid|now|nowunix|today)(?:[+-][^}]*)?\s*\}`)
@@ -23,10 +24,14 @@ var (
 )
 
 func uniquenessNoun(f Failure) (string, bool) {
-	if m := duplicateReason.FindStringSubmatch(f.Reason); m != nil {
+	reason := camelReason(f.Reason)
+	if bareTaken.MatchString(reason) {
+		return "", true
+	}
+	if m := duplicateReason.FindStringSubmatch(reason); m != nil {
 		return m[1], true
 	}
-	if m := takenReason.FindStringSubmatch(f.Reason); m != nil {
+	if m := takenReason.FindStringSubmatch(reason); m != nil {
 		return m[1], true
 	}
 	if uniqueWhen.MatchString(f.When) {
@@ -317,4 +322,17 @@ func codeExpectations(fields []*catalog.Field, prefix string, f Failure) ([]chai
 	}
 	walk(prefix, fields, 0)
 	return out, pinned
+}
+
+func camelReason(reason string) string {
+	if !strings.Contains(reason, "_") && reason != strings.ToUpper(reason) {
+		return reason
+	}
+	var b strings.Builder
+	for _, part := range strings.Split(strings.ToLower(reason), "_") {
+		if part != "" {
+			b.WriteString(strings.ToUpper(part[:1]) + part[1:])
+		}
+	}
+	return b.String()
 }
