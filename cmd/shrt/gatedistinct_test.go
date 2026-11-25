@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/N4darae/shrt/chain"
+	"github.com/N4darae/shrt/diff"
 )
 
 func TestAReorderedListIsOneOrderChangeNotAValueChangePerField(t *testing.T) {
@@ -90,5 +91,16 @@ func TestAWriteThatFailedItsOwnExpectationsUnderTwoProfilesIsOneChange(t *testin
 	}
 	if strings.Count(out, "  ThingService/Move") != 1 {
 		t.Errorf("one line for the rpc whatever the profile:\n%s", out)
+	}
+}
+
+func TestAListThatGainedItemsIsAMembershipChangeEvenWhenItsItemsAlsoMoved(t *testing.T) {
+	rec := shopRecord(shopStep("list_slots", shopGet, `{"slots":[{"id":"s9"},{"id":"s1"}],`+shopOK+`}`))
+	a := changesAttribution(nil, rec, []diff.Change{
+		{Step: "list_slots", Kind: diff.KindOrder, Path: "slots"},
+		{Step: "list_slots", Kind: diff.KindLength, Path: "slots", Want: 1, Got: 2},
+	})
+	if it := a.item(gateItem{Step: "list_slots", Call: shopGet, Path: "slots.0.id"}); it.Kind != "membership" {
+		t.Fatalf("a list that gained items does not hold the same items in another order: %+v", it)
 	}
 }

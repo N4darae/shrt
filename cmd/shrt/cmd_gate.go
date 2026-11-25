@@ -546,10 +546,10 @@ func (a attribution) item(it gateItem) gateItem {
 	if st, ok := a.rec.Step(it.Step); ok && st != nil {
 		switch {
 		case a.flipped(st) != "":
-		case path != "" && a.reordered != nil && a.reordered(it.Step, path):
-			it.Kind = "order"
 		case path != "" && a.resized != nil && a.resized(it.Step, path) != "":
 			it.Kind = "membership"
+		case path != "" && a.reordered != nil && a.reordered(it.Step, path):
+			it.Kind = "order"
 		}
 	}
 	return it
