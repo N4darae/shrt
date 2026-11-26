@@ -1059,6 +1059,9 @@ func runGate(ctx context.Context, args []string) error {
 			fmt.Println(line)
 		}
 	}
+	if line := unapprovedLine(chains); line != "" {
+		fmt.Println(line)
+	}
 	switch {
 	case failed > 0 || len(findings) > 0:
 		return exitWith(1, "FAIL: %d of %d chain(s) failed%s; details: shrt verify <chain>, or shrt run <chain> -keep-going",
@@ -1673,4 +1676,19 @@ func gateError(out gateOutcome) string {
 	}
 	line, _, _ := strings.Cut(strings.TrimSpace(out.stderr+"\n"+out.stdout), "\n")
 	return line
+}
+
+func unapprovedLine(chains []*gateChain) string {
+	names := []string{}
+	for _, g := range chains {
+		if g.file != "" && !g.spot && g.keptRed == "" {
+			names = append(names, g.name)
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("no safe spot: %d of %d chain(s) (%s), so the gate checked only what they assert and compared "+
+		"no other field with an approved run: propose them (shrt confirm -all) and have a person approve them",
+		len(names), len(chains), strings.Join(clip(names, 4), ", "))
 }

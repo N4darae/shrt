@@ -4,6 +4,7 @@ PASS       shop-product
 failures by suspect rpc:
   OrderService/CancelOrder: 1 step(s) in 1 chain(s); e.g. probe-orders cancel_confirmed
 coverage: 11 rpc(s) have no contract, so no planned probes (boundaries, other roles, missing tokens, read-backs); shrt contract init -all, then shrt contract plan -all -write
+no safe spot: 1 of 2 chain(s) (shop-product), so the gate checked only what they assert and compared no other field with an approved run: propose them (shrt confirm -all) and have a person approve them
 shrt gate: FAIL: 1 of 2 chain(s) failed; details: shrt verify <chain>, or shrt run <chain> -keep-going
 
 $ shrt gate -no-session-check -hollow-baseline   [exit 1]
@@ -13,6 +14,7 @@ PASS       shop-product
 failures by suspect rpc:
   OrderService/CancelOrder: 1 step(s) in 1 chain(s); e.g. probe-orders cancel_confirmed step want=shop.orders.v1.OrderService/CancelOrder got=<none>
 coverage: 11 rpc(s) have no contract, so no planned probes (boundaries, other roles, missing tokens, read-backs); shrt contract init -all, then shrt contract plan -all -write
+no safe spot: 1 of 3 chain(s) (shop-product), so the gate checked only what they assert and compared no other field with an approved run: propose them (shrt confirm -all) and have a person approve them
 shrt gate: FAIL: 1 of 3 chain(s) failed; details: shrt verify <chain>, or shrt run <chain> -keep-going
 
 # a read unclear between two writes names both and is grouped once, under the earlier
