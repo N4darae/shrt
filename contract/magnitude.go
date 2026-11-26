@@ -311,7 +311,8 @@ func (p *Plan) probeBoundaries(lib *Library, isTarget func(*chain.Step) bool) {
 
 func isRefusalStep(st *chain.Step) bool {
 	for _, e := range st.Expect {
-		if e.Path == "transport.code" || (chain.IsEnvelopePath(e.Path) && e.NotEqual != nil) {
+		refused := e.NotEqual != nil || e.Equals != nil && chain.Stringify(e.Equals) != chain.EnvelopeOK()
+		if e.Path == "transport.code" || chain.IsEnvelopePath(e.Path) && refused {
 			return true
 		}
 	}

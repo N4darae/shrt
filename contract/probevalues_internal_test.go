@@ -1,6 +1,10 @@
 package contract
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/N4darae/shrt/chain"
+)
 
 func TestAnOtherValueKeepsTheShapeOfADigitString(t *testing.T) {
 	for in, want := range map[string]string{"4821": "4822", "0019": "0010", "ann@example.test": "ann-other@example.test", "widget": "widget-other"} {
@@ -25,6 +29,19 @@ func TestAStepIdFromAnUpperCaseReasonReadsAsWords(t *testing.T) {
 	for in, want := range map[string]string{"OVERPAYMENT": "overpayment", "SLOT_FULL": "slot_full", "SlotFull": "slot_full", "BookAppointment": "book_appointment"} {
 		if got := defaultID(in); got != want {
 			t.Errorf("defaultID(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestAStepExpectingARefusalCodeInTheEnvelopeIsARefusal(t *testing.T) {
+	chain.SetEnvelope("result.code", "SUCCESS")
+	defer chain.SetEnvelope("", "")
+	for want, e := range map[bool]chain.Expectation{
+		true:  {Path: "result.code", Equals: "INVALID_CREDENTIALS"},
+		false: {Path: "result.code", Equals: "SUCCESS"},
+	} {
+		if got := isRefusalStep(&chain.Step{Expect: []chain.Expectation{e}}); got != want {
+			t.Errorf("%+v: refusal %v, want %v", e, got, want)
 		}
 	}
 }
