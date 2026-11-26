@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"encoding/json"
 	"regexp"
 	"strconv"
 	"strings"
@@ -28,7 +29,7 @@ func (p *Plan) assertOutcomes(lib *Library) {
 		}
 		extra := p.outcomeExpectations(st, m, c)
 		if len(extra) == 0 {
-			extra = exportedFieldExpectations(m, c)
+			extra = p.exportedFieldExpectations(st, m, c)
 		}
 		if len(extra) > 0 {
 			st.Expect = append(st.Expect, extra...)
@@ -318,16 +319,54 @@ func itoa(i int) string {
 	return strconv.Itoa(i)
 }
 
-func exportedFieldExpectations(m *catalog.Method, c *RPCContract) []chain.Expectation {
+func (p *Plan) exportedFieldExpectations(st *chain.Step, m *catalog.Method, c *RPCContract) []chain.Expectation {
 	if chain.IsReadOnlyCall(m.FullName) {
 		return nil
 	}
 	out := []chain.Expectation{}
 	fields := catalog.DescribeMessage(m.Output()).Fields
 	for _, name := range DeclaredFacts(c) {
-		if f := fieldByName(fields, name); f != nil && (f.Kind == "string" || f.Kind == "enum") && !f.Repeated && f.MapKey == "" {
+		f := fieldByName(fields, name)
+		if f == nil || f.Repeated || f.MapKey != "" {
+			continue
+		}
+		if f.Kind == "enum" || f.Kind == "string" && (ownEntityID(m, f.Name) || p.readLater(st, f.Name)) {
 			out = append(out, chain.Expectation{Path: f.Name, NotEmpty: true})
 		}
 	}
 	return out
+}
+
+func (p *Plan) readLater(st *chain.Step, field string) bool {
+	wants := []string{"${" + st.ID + "." + field + "}"}
+	for name, path := range st.Export {
+		if path == field {
+			wants = append(wants, "${exports."+name+"}", "${"+name+"}")
+		}
+	}
+	after := false
+	for _, s := range p.Chain.Steps {
+		if s == st {
+			after = true
+			continue
+		}
+		if !after {
+			continue
+		}
+		raw, _ := json.Marshal([]any{s.Body, s.Headers})
+		for _, w := range wants {
+			if strings.Contains(string(raw), w) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func ownEntityID(m *catalog.Method, field string) bool {
+	if !IsEntityIDField(field) {
+		return false
+	}
+	noun := namecase.Fold(strings.TrimSuffix(strings.TrimSuffix(strings.TrimPrefix(field, "id_"), "_id"), "id"))
+	return noun != "" && strings.Contains(namecase.Fold(m.Name), noun)
 }
