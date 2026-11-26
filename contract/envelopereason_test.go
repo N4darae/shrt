@@ -69,3 +69,32 @@ rpcs:
 		t.Fatalf("the gap names STORE_FULL, which no step reaches, and not INVALID_ARGUMENT, which a probe checks:\n%s", notes)
 	}
 }
+
+func TestAStatedMaximumGetsAProbeAtItAndOneAbove(t *testing.T) {
+	o, err := contract.LoadOverlayBytes("shop.yaml", []byte(`apiVersion: shrt/contract/v1
+domain: catalog
+rpcs:
+    shop.catalog.v1.ProductService/CreateProduct:
+        summary: Create a product.
+        fields:
+            sku:
+                value: sku-${vars.tag}
+            price_minor:
+                value: "100"
+                note: at least 1, at most 500
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := contract.BuildPlan("shop.catalog.v1.ProductService/CreateProduct", contract.NewLibrary([]*contract.Overlay{o}), catalogtest.Shop(), "t")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]any{}
+	for _, st := range p.Chain.Steps {
+		got[st.ID] = st.Body["price_minor"]
+	}
+	if got["create_product_price_minor_max"] != "500" || got["create_product_price_minor_above_max"] != "501" {
+		t.Fatalf("want probes at 500 and 501, got %v", got)
+	}
+}

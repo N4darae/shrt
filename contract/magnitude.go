@@ -264,6 +264,19 @@ func (p *Plan) probeBoundaries(lib *Library, isTarget func(*chain.Step) bool) {
 				}
 			}
 			max, capped := statedNumericMaximum(lib, rpc, c, f.Name)
+			if capped && max < 1<<53 && (!stated || max >= min) {
+				at := p.probeCopy(lib, st, f.Name+"_max")
+				at.Body[key] = strconv.FormatInt(max, 10)
+				renameStepRefs(at, st.ID, at.ID)
+				at.Description = fmt.Sprintf("%s at its stated maximum, %d, is accepted.", f.Name, max)
+				p.Chain.Steps = append(p.Chain.Steps, at)
+				above := p.probeCopy(lib, st, f.Name+"_above_max")
+				above.Body[key] = strconv.FormatInt(max+1, 10)
+				above.Expect = []chain.Expectation{{Path: chain.EnvelopePath(), NotEqual: chain.EnvelopeOK()}}
+				above.Description = fmt.Sprintf("%s at %d, one above its maximum, is refused.", f.Name, max+1)
+				p.Chain.Steps = append(p.Chain.Steps, p.guardUnchanged(lib, []*chain.Step{above}, above.ID)...)
+				said = append(said, fmt.Sprintf("%s (%s = %d, accepted) and %s (%d, refused), from its stated maximum", at.ID, f.Name, max, above.ID, max+1))
+			}
 			inRange := func(n int64) bool { return (!stated || n >= min) && (!capped || n <= max) }
 			if inc := rules.increase[rpc]; quantity && inc != nil && inc.qtyField == f.Name {
 				ids, qs := []string{}, []int64{}
