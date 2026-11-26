@@ -194,6 +194,9 @@ func pinRound(ctx context.Context, e *env, c *chain.Chain, ref string, round int
 	}
 	if pinned == nil {
 		fmt.Print(sliceOut)
+		if round > 0 {
+			return "", "", fmt.Errorf("%s not pinned; this round left %s as the rounds before it wrote it: %v", steps[0], c.Name, err)
+		}
 		return "", "", fmt.Errorf("not pinned, %s left as it was: %v", c.Name, err)
 	}
 	withoutOut, err := quietly(func() error {
