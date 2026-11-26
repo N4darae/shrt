@@ -115,7 +115,7 @@ func (r reason) String() string {
 		reasonProfile: "answers " + shown + " unlike as " + r.Other,
 		reasonSet:     "answers another set of " + shown,
 		reasonOrder:   "answers the same items in another order",
-		reasonCode:    "answers " + r.Got + " where it answered " + r.Want,
+		reasonCode:    "answers " + r.Got + " where " + r.Want + " was expected",
 		reasonDiffers: "answers " + shown + " unlike what " + r.Other + " returned",
 		reasonSlow:    "slower than in the safe spot's run",
 	}[r.Kind]

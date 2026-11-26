@@ -104,3 +104,10 @@ func TestAListThatGainedItemsIsAMembershipChangeEvenWhenItsItemsAlsoMoved(t *tes
 		t.Fatalf("a list that gained items does not hold the same items in another order: %+v", it)
 	}
 }
+
+func TestACodeMismatchSaysWhatWasExpectedNotWhatWasAnswered(t *testing.T) {
+	r := reason{Kind: reasonCode, Step: "open_slot_as_patient", RPC: "ScheduleService/OpenSlot", Got: "SUCCESS", Want: "PERMISSION_DENIED"}
+	if got := r.String(); !strings.Contains(got, "answers SUCCESS where PERMISSION_DENIED was expected") {
+		t.Fatalf("with no safe spot nothing ever answered PERMISSION_DENIED: %s", got)
+	}
+}
