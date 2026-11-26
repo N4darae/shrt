@@ -72,6 +72,9 @@ func chainHollow(args []string) error {
 	if scanErr != nil {
 		return scanErr
 	}
+	if known != nil {
+		rep.SetAsideGone(chains)
+	}
 
 	if *asJSON {
 		if err := emitJSON(rep); err != nil {
@@ -97,8 +100,8 @@ func chainHollow(args []string) error {
 	}
 	fmt.Printf("\n%s: %d passed read step(s), %d asserting only the envelope verdict, %d asserting nothing, %d of those hollow\n",
 		recordsCounted(rep), rep.ReadSteps, rep.EnvelopeOnly, rep.AssertsNothing, rep.HollowRecords)
-	fmt.Printf("%d distinct (chain, step): %d reported, %d allowlisted, %d whose chain now asserts a data path\n",
-		rep.DistinctSteps, rep.Unallowed, rep.Allowed, rep.ChainFixed)
+	fmt.Printf("%d distinct (chain, step): %d reported, %d allowlisted, %d whose chain now asserts a data path, %d no longer in any chain\n",
+		rep.DistinctSteps, rep.Unallowed, rep.Allowed, rep.ChainFixed, rep.StepGone)
 	reportOrphans(rep, renamed)
 	if rep.Unallowed > 0 {
 		return exitWith(1,

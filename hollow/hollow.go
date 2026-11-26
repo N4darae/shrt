@@ -22,6 +22,7 @@ const (
 	StatusReported    = "reported"
 	StatusAllowlisted = "allowlisted"
 	StatusChainFixed  = "chain-asserts-data"
+	StatusStepGone    = "step-gone"
 )
 
 type Finding struct {
@@ -49,6 +50,7 @@ type Report struct {
 	HollowRecords        int       `json:"hollow_step_records"`
 	DistinctSteps        int       `json:"distinct_steps"`
 	ChainFixed           int       `json:"chain_asserts_data"`
+	StepGone             int       `json:"step_gone"`
 	Allowed              int       `json:"allowlisted"`
 	Unallowed            int       `json:"reported"`
 	Findings             []Finding `json:"findings"`
@@ -542,4 +544,22 @@ func recordSource(path string) string {
 		return ""
 	}
 	return head.ChainSource
+}
+
+func (r *Report) SetAsideGone(chains []*chain.Chain) {
+	present := map[string]bool{}
+	for _, c := range chains {
+		for _, s := range c.Steps {
+			present[stepKey(c.Name, s.ID)] = true
+		}
+	}
+	for i := range r.Findings {
+		f := &r.Findings[i]
+		if f.Status != StatusReported || present[stepKey(f.Chain, f.Step)] {
+			continue
+		}
+		f.Status = StatusStepGone
+		r.Unallowed--
+		r.StepGone++
+	}
 }

@@ -276,3 +276,14 @@ func TestScanStillIgnoresAMessageThatCarriesRealData(t *testing.T) {
 		t.Fatalf("one populated field is data: reporting this would make the gate cry wolf. got %+v", rep)
 	}
 }
+
+func TestAHollowReadOfAStepNoChainHasAnyMoreIsNotCounted(t *testing.T) {
+	rep := &hollow.Report{Unallowed: 2, Findings: []hollow.Finding{
+		{Chain: "flow", Step: "moved_out", Status: hollow.StatusReported},
+		{Chain: "flow", Step: "still_here", Status: hollow.StatusReported},
+	}}
+	rep.SetAsideGone([]*chain.Chain{{Name: "flow", Steps: []*chain.Step{{ID: "still_here", Call: "ThingService/Fetch"}}}})
+	if rep.Unallowed != 1 || rep.StepGone != 1 || rep.Findings[0].Status != hollow.StatusStepGone {
+		t.Fatalf("a record of a step the chain no longer runs is set aside, not counted: %+v", rep)
+	}
+}
