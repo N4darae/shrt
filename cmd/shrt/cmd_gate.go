@@ -1080,7 +1080,7 @@ func gateAlso(unverified, findings int) string {
 		out += fmt.Sprintf(", %d no verdict", unverified)
 	}
 	if findings > 0 {
-		out += fmt.Sprintf(", %d finding(s) listed above", findings)
+		out += fmt.Sprintf(", %d other problem(s) listed above (FINDING or hollow ratchet lines)", findings)
 	}
 	return out
 }

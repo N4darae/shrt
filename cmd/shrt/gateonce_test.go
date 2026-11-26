@@ -85,7 +85,7 @@ func TestTheGateLabelsAChainFailingOnlyByAnIntermittentFindingAndStatesItOnce(t 
 		"FINDING    cli-thing-flow  intermittent: ThingService/Fetch failed 2 of 8 calls, every 4th\n",
 		"FINDING    cli-unique      intermittent: ThingService/Fetch failed 2 of 8 calls, every 4th\n",
 		"FINDING: intermittent failure at ThingService/Fetch (failed 4 of 16 calls, every 4th) in 2 chain(s): a backend defect",
-		"FAIL: 2 of 2 chain(s) failed, 1 finding(s)",
+		"FAIL: 2 of 2 chain(s) failed, 1 other problem(s) listed above",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("want %q in:\n%s", want, out)
