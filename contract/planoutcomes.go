@@ -37,30 +37,12 @@ func (p *Plan) assertOutcomes(lib *Library) {
 		}
 	}
 	if len(ids) > 0 {
-		claim := ", so a freshly planned chain passes 'chain lint -strict'"
-		if p.verdictOnlyLeft(lib) {
-			claim = ""
-		}
-		p.note("%s %s %s what %s contract declares beyond the verdict%s: "+
+		p.note("%s %s %s what %s contract declares beyond the verdict: "+
 			"a reference the request sent read back, the state the contract names, the id a create returns, a stock level "+
 			"at least the quantity added, each item of a batch; that is the plan's floor, so add the values your test data "+
 			"should produce", pluralVerb(len(ids), "step", "steps"), strings.Join(clipList(ids, 6), ", "),
-			pluralVerb(len(ids), "asserts", "assert"), pluralVerb(len(ids), "its", "their"), claim)
+			pluralVerb(len(ids), "asserts", "assert"), pluralVerb(len(ids), "its", "their"))
 	}
-}
-
-func (p *Plan) verdictOnlyLeft(lib *Library) bool {
-	for _, st := range p.Chain.Steps {
-		if st.AllowFail || isRefusalStep(st) || !AssertsOnlyVerdict(st) {
-			continue
-		}
-		if m, err := p.cat.Lookup(st.Call); err == nil {
-			if c, ok := lib.Get(m.FullName); ok && len(DeclaredFacts(c)) > 0 {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func declaresFact(c *RPCContract, name string) bool {
