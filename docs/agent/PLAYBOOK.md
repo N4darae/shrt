@@ -462,6 +462,7 @@ red. Remove the red slice and plan again once the defect is fixed.
 
 ```bash
 shrt diff <name>                                 # latest run vs the latest earlier non-replay
+shrt diff -all                                   # that, for every chain, one line each
 shrt diff <name> <run-a> <run-b>                 # any two; ids, latest, latest~N
 shrt diff <name> [<run>] -step <id>              # one step's request and response, as recorded
 ```

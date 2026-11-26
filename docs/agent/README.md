@@ -93,7 +93,7 @@ and otherwise as below; 3 is no verdict, neither red nor green: re-run.
 | `shrt confirm <c> -note "..."` | propose a passing run as the safe spot: a short summary to show the user, the full report in `.shrt/safespots/pending/`; `-all` proposes every chain whose latest run passed and whose safe spot is missing or differs | 1 refused |
 | `shrt confirm <c> -approve -by <email>` | write the safe spot after the user's yes (`-all` for each pending one); `-reject`, `-pending`; `<new> -rename-from <old>` carries one across a pure rename | 1 refused |
 | `shrt verify <c>` | replay and diff against the safe spot; `-run <id>` re-diffs a record offline | 1 drift, replay failed, no safe spot, a `FINDING`; 3 |
-| `shrt diff [<c>] <run-a> <run-b>` | compare two recorded runs; no safe spot needed, not a verdict | 1 they differ; 2 could not compare |
+| `shrt diff [<c>] <run-a> <run-b>` | compare two recorded runs (`-all`: the latest two of every chain); no safe spot needed, not a verdict | 1 they differ; 2 could not compare |
 | `shrt gate` | the CI gate, below | 1 a failure, a `FINDING` or the ratchet; 3 |
 
 ### CI gate

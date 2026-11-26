@@ -26,7 +26,8 @@ func init() {
 
 const diffUsage = "usage: shrt diff <run-a> <run-b>\n" +
 	"       shrt diff <chain> <run-a> <run-b>   run ids, 'latest', or 'latest~N' (N runs before latest)\n" +
-	"       shrt diff <chain>                   the latest run, skipping a verify replay recorded right after a run, vs the latest earlier one that is not a replay"
+	"       shrt diff <chain>                   the latest run, skipping a verify replay recorded right after a run, vs the latest earlier one that is not a replay\n" +
+	"       shrt diff -all                      that comparison for every chain, one line each: what a release changed when no safe spot is approved"
 
 func runDiff(ctx context.Context, args []string) error {
 	err := compareRuns(ctx, args)
@@ -41,6 +42,7 @@ func compareRuns(_ context.Context, args []string) error {
 	fs := flag.NewFlagSet("diff", flag.ContinueOnError)
 	asJSON := fs.Bool("json", false, "emit the comparison as JSON")
 	step := fs.String("step", "", "print step `id` of one run of <chain> (default latest) as recorded: its request and response, compact JSON")
+	all := fs.Bool("all", false, "compare the latest two runs of every chain, one line each")
 	listMasked := fs.Bool("masked", false, "list every difference kept out of the comparison, with both values and what hid it: the volatile pattern, an id- or timestamp-shaped value, a renamed id or a fixture echo (masked_changes under -json)")
 	setUsage(fs, diffUsage, "\nexit codes:\n  0  the two runs do not differ\n  1  they differ; also, as for every command, "+
 		"a flag that cannot be parsed or a setup that cannot load\n"+
@@ -55,6 +57,12 @@ func compareRuns(_ context.Context, args []string) error {
 	e, err := loadEnv(false)
 	if err != nil {
 		return &exitError{code: 1, err: err}
+	}
+	if *all {
+		if len(rest) > 0 || *step != "" || *asJSON {
+			return fmt.Errorf("-all compares every chain and takes no chain, run, -step or -json")
+		}
+		return diffAll(e)
 	}
 	if len(rest) == 1 || len(rest) == 3 || *step != "" && len(rest) == 2 {
 		if err := e.knownChain(rest[0]); err != nil {
@@ -96,16 +104,7 @@ func compareRuns(_ context.Context, args []string) error {
 	if a.RunID == b.RunID {
 		return fmt.Errorf("both sides are run %s: comparing a record with itself says nothing", a.RunID)
 	}
-	var fx diff.Fixtures
-	c, err := chain.Resolve(e.chainsDir(), a.Chain)
-	if err != nil && a.ChainSource != "" {
-		c, err = chain.LoadFile(a.ChainSource)
-	}
-	if err == nil {
-		fx = requestFixtures(c)
-	}
-	rep := diff.CompareRunsSkipping(a, b, currentVolatile(e, a.Chain), fx)
-	rep.DropUnsentDefaults(a, b, unsentDefault(e))
+	rep := compareRecords(e, a, b)
 	if len(rest) == 3 {
 		rep.SelectorA, rep.SelectorB = rest[1], rest[2]
 	}
@@ -304,6 +303,50 @@ func showStep(e *env, rest []string, id string) error {
 	}
 	if st.Error != "" {
 		fmt.Println("error " + st.Error)
+	}
+	return nil
+}
+
+func compareRecords(e *env, a, b *runner.Record) *diff.RunReport {
+	var fx diff.Fixtures
+	c, err := chain.Resolve(e.chainsDir(), a.Chain)
+	if err != nil && a.ChainSource != "" {
+		c, err = chain.LoadFile(a.ChainSource)
+	}
+	if err == nil {
+		fx = requestFixtures(c)
+	}
+	rep := diff.CompareRunsSkipping(a, b, currentVolatile(e, a.Chain), fx)
+	rep.DropUnsentDefaults(a, b, unsentDefault(e))
+	return rep
+}
+
+func diffAll(e *env) error {
+	differ, same, skipped := 0, 0, 0
+	for _, name := range chain.Names(e.chainsDir()) {
+		a, b, err := latestNonReplays(e, name)
+		if err != nil {
+			skipped++
+			fmt.Printf("%-10s %s: fewer than two runs to compare\n", "SKIP", name)
+			continue
+		}
+		rep := compareRecords(e, a, b)
+		if rep.Same() {
+			same++
+			fmt.Printf("%-10s %s\n", "SAME", name)
+			continue
+		}
+		differ++
+		lines := strings.Split(rep.Text(), "\n")
+		first := ""
+		if len(lines) > 1 {
+			first = ": " + strings.TrimSpace(lines[1])
+		}
+		fmt.Printf("%-10s %s (%s vs %s)%s\n", "DIFFERS", name, a.RunID, b.RunID, first)
+	}
+	fmt.Printf("diff -all: %d differ, %d same, %d not compared; details: shrt diff <chain>\n", differ, same, skipped)
+	if differ > 0 {
+		return shownError{exitWith(1, "%d chain(s) differ from their previous run", differ)}
 	}
 	return nil
 }

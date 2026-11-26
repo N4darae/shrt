@@ -173,3 +173,24 @@ steps:
 		}
 	})
 }
+
+func TestCLIDiffAllComparesTheLatestTwoRunsOfEveryChain(t *testing.T) {
+	name := "widget"
+	srv := newNamingBackend(&name)
+	defer srv.Close()
+	chdirToFreshCLIWorkspace(t, srv.URL)
+	for range 2 {
+		if _, err := fixCmd(t, "run", "cli-thing-flow", "-quiet"); err != nil {
+			t.Fatalf("shrt run: %v", err)
+		}
+	}
+	if out, err := fixCmd(t, "diff", "-all"); err != nil || !strings.Contains(out, "SAME       cli-thing-flow\n") {
+		t.Fatalf("two runs that differ only in ids compare the same: %v\n%s", err, out)
+	}
+	name = "gadget"
+	fixCmd(t, "run", "cli-thing-flow", "-quiet")
+	out, err := fixCmd(t, "diff", "-all")
+	if exitCodeOf(err) != 1 || !strings.Contains(out, "DIFFERS    cli-thing-flow (") || !strings.Contains(out, "1 differ") {
+		t.Fatalf("a changed name makes the chain differ and the command exit 1: %v\n%s", err, out)
+	}
+}
