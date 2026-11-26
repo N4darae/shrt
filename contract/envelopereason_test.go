@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/N4darae/shrt/catalog/catalogtest"
+	"github.com/N4darae/shrt/chain"
 	"github.com/N4darae/shrt/contract"
 )
 
@@ -96,5 +97,30 @@ rpcs:
 	}
 	if got["create_product_price_minor_max"] != "500" || got["create_product_price_minor_above_max"] != "501" {
 		t.Fatalf("want probes at 500 and 501, got %v", got)
+	}
+}
+
+func TestFailureGapsNameEachDeclaredFailureNoChainExpects(t *testing.T) {
+	o, err := contract.LoadOverlayBytes("test.yaml", []byte(`apiVersion: shrt/contract/v1
+domain: test
+rpcs:
+    shrt.test.v1.ThingService/Create:
+        summary: Create a thing.
+        failures:
+            - reason: STORE_FULL
+              when: the store already holds a hundred things
+            - reason: NAME_TAKEN
+              when: the name is taken
+            - reason: FROZEN
+              unreachable: the store is never frozen in a test
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	chains := []*chain.Chain{{Name: "c", Steps: []*chain.Step{{ID: "dup", Call: "shrt.test.v1.ThingService/Create",
+		Expect: []chain.Expectation{{Path: "error.code", Equals: "NAME_TAKEN"}}}}}}
+	gaps := contract.FailureGaps(chains, contract.NewLibrary([]*contract.Overlay{o}), catalogtest.New(), nil)
+	if len(gaps) != 1 || gaps[0].Failure != "STORE_FULL" {
+		t.Fatalf("only STORE_FULL is declared, reachable and expected by no chain: %+v", gaps)
 	}
 }

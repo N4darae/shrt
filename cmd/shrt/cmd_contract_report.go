@@ -32,13 +32,14 @@ type statusRow struct {
 	SingleItem []contract.SingleItemRepeat `json:"single_item,omitempty"`
 	ProbeGaps  []contract.ProbeGap         `json:"probe_gaps,omitempty"`
 	EmptyGaps  []contract.EmptyFilterGap   `json:"empty_filter_gaps,omitempty"`
-	LoginGaps  []contract.LoginFailureGap  `json:"login_failure_gaps,omitempty"`
+	LoginGaps  []contract.FailureGap       `json:"login_failure_gaps,omitempty"`
+	FailGaps   []contract.FailureGap       `json:"failure_gaps,omitempty"`
 }
 
 func contractStatus(args []string) error {
 	fs := flag.NewFlagSet("contract status", flag.ContinueOnError)
 	asJSON := fs.Bool("json", false, "emit JSON")
-	showGaps := fs.Bool("gaps", false, "list the gaps instead of the table: no contract, no path to, one item, same resource, no repeat, no empty filter, no login probe, no chain, no role probe, no profile probe, no token, first message, streaming; -v explains each kind in full")
+	showGaps := fs.Bool("gaps", false, "list the gaps instead of the table: no contract, no path to, one item, same resource, no repeat, no empty filter, no login probe, no failure check, no chain, no role probe, no profile probe, no token, first message, streaming; -v explains each kind in full")
 	phase := fs.String("phase", contract.PhaseAll, "score only one phase: happy (what a working chain needs), failure (refusal curation), or all")
 	verbose := fs.Bool("v", false, "explain each column and the scoring under the table; with -gaps, each kind of gap in full")
 	setUsage(fs, "usage: shrt contract status [-v] [-gaps] [-phase happy|failure|all] [-json]   contract-entry coverage per domain",
@@ -91,9 +92,13 @@ func contractStatus(args []string) error {
 		loginNames = append(loginNames, name)
 	}
 	sort.Strings(loginNames)
-	loginGaps := map[string][]contract.LoginFailureGap{}
+	loginGaps := map[string][]contract.FailureGap{}
 	for _, g := range contract.LoginFailureGaps(chains, lib, e.cat, loginNames) {
 		loginGaps[g.RPC] = append(loginGaps[g.RPC], g)
+	}
+	failureGaps := map[string][]contract.FailureGap{}
+	for _, g := range contract.FailureGaps(chains, lib, e.cat, loginNames) {
+		failureGaps[g.RPC] = append(failureGaps[g.RPC], g)
 	}
 	byDomain := contract.Domains(e.cat.Methods())
 	rows := []statusRow{}
@@ -105,6 +110,7 @@ func contractStatus(args []string) error {
 			r.ProbeGaps = append(r.ProbeGaps, probeGaps[m.FullName]...)
 			r.EmptyGaps = append(r.EmptyGaps, emptyGaps[m.FullName]...)
 			r.LoginGaps = append(r.LoginGaps, loginGaps[m.FullName]...)
+			r.FailGaps = append(r.FailGaps, failureGaps[m.FullName]...)
 			if m.StreamRefusal() == "" && !called[m.FullName] {
 				r.NoChain = append(r.NoChain, noChainLine(m))
 			}
@@ -240,6 +246,7 @@ var gapNext = []struct{ kind, next string }{
 	{"no repeat", "shrt contract plan <rpc>"},
 	{"no empty filter", "shrt contract plan <rpc>"},
 	{"no login probe", "shrt contract plan <rpc>"},
+	{"no failure check", "write the step that sets the state up, or mark the failure unreachable:"},
 	{"no chain", "shrt contract plan <rpc>"},
 	{"no role probe", "shrt contract plan <rpc>"},
 	{"no profile probe", "shrt contract plan <rpc>"},
@@ -293,6 +300,11 @@ func printStatusGaps(rows []statusRow, verbose bool) {
 		}
 	}
 	for _, r := range rows {
+		for _, g := range r.FailGaps {
+			gap("no failure check", "no failure check %s: its contract declares %s, and no chain step expects it\n", g.RPC, g.Failure)
+		}
+	}
+	for _, r := range rows {
 		for _, line := range r.NoChain {
 			gap("no chain", "no chain     %s\n", line)
 		}
@@ -320,7 +332,7 @@ func printStatusGaps(rows []statusRow, verbose bool) {
 	}
 	if len(found) == 0 {
 		fmt.Println("no gaps: every rpc has a contract, every callable one appears in some multi-step plan and is called by " +
-			"some chain, every repeated message field a chain sends is sent with two or more items, pointing at different resources somewhere and at one resource twice somewhere, every list filter whose contract says empty lists all is sent empty somewhere, every failure a login's contract declares is expected somewhere, " +
+			"some chain, every repeated message field a chain sends is sent with two or more items, pointing at different resources somewhere and at one resource twice somewhere, every list filter whose contract says empty lists all is sent empty somewhere, every failure a contract declares is expected somewhere, " +
 			"and every chained rpc is called without a token and, when role-gated, as each profile lacking the role")
 		return
 	}
@@ -377,6 +389,9 @@ const statusGapLegend = "\nno contract  the rpc has no entry in .shrt/contracts/
 	"             right credentials, so that counts as calling it, not as probing its failures or the role\n" +
 	"             it returns: shrt contract plan <login rpc> scaffolds <step>_bad_password and one login\n" +
 	"             per profile asserting its role.\n" +
+	"no failure check a failure the rpc's contract declares (SlotFull, InvalidState) that no chain step\n" +
+	"             expects, often because it needs a state the planner does not build: write the step that\n" +
+	"             sets that state up and expects the failure, or mark it unreachable: with why.\n" +
 	"no chain     no chain under paths.chains calls the rpc (a login the config's auth calls counts as\n" +
 	"             called), so no run, verify or gate exercises it, and a repeated field it takes is never\n" +
 	"             sent at all. Write a chain that calls it: shrt contract plan <rpc>.\n" +

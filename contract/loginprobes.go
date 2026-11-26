@@ -3,6 +3,7 @@ package contract
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -262,13 +263,31 @@ func defaultRole(lib *Library, roles []string) string {
 	return found
 }
 
-type LoginFailureGap struct {
+type FailureGap struct {
 	RPC     string `json:"rpc"`
 	Failure string `json:"failure"`
 }
 
-func LoginFailureGaps(chains []*chain.Chain, lib *Library, cat *catalog.Catalog, logins []string) []LoginFailureGap {
-	out := []LoginFailureGap{}
+func FailureGaps(chains []*chain.Chain, lib *Library, cat *catalog.Catalog, skip []string) []FailureGap {
+	out := []FailureGap{}
+	for _, m := range cat.Methods() {
+		if slices.Contains(skip, m.FullName) {
+			continue
+		}
+		for _, f := range lib.AllFailures(m.FullName) {
+			if isUnauthenticated(f) || f.Unreachable != "" || f.PendingDeploy != "" || (f.Code == 0 && f.Reason == "") {
+				continue
+			}
+			if !pinnedByAChain(chains, cat, m.FullName, f) {
+				out = append(out, FailureGap{RPC: m.FullName, Failure: f.Label()})
+			}
+		}
+	}
+	return out
+}
+
+func LoginFailureGaps(chains []*chain.Chain, lib *Library, cat *catalog.Catalog, logins []string) []FailureGap {
+	out := []FailureGap{}
 	for _, login := range logins {
 		m, err := cat.Lookup(login)
 		if err != nil {
@@ -279,7 +298,7 @@ func LoginFailureGaps(chains []*chain.Chain, lib *Library, cat *catalog.Catalog,
 				continue
 			}
 			if !pinnedByAChain(chains, cat, m.FullName, f) {
-				out = append(out, LoginFailureGap{RPC: m.FullName, Failure: f.Label()})
+				out = append(out, FailureGap{RPC: m.FullName, Failure: f.Label()})
 			}
 		}
 	}
