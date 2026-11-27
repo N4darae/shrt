@@ -305,6 +305,30 @@ type transition struct {
 	contract *RPCContract
 	field    string
 	value    string
+	flat     bool
+	status   string
+}
+
+func contractValues(body map[string]any, c *RPCContract, m *catalog.Method) {
+	if c == nil {
+		return
+	}
+	schema := catalog.DescribeMessage(m.Input())
+	fields := c.FieldsFor("")
+	for _, name := range sortedFieldNames(fields) {
+		if f := fields[name]; f != nil && f.Value != "" {
+			setBodyPath(body, name, typedValue(f.Value, schema, name))
+		}
+	}
+}
+
+func statusField(m *catalog.Method, values []string) string {
+	for _, f := range catalog.DescribeMessage(m.Output()).Fields {
+		if !f.Repeated && len(f.EnumValues) > 1 && sameValues(f.EnumValues[1:], values) {
+			return f.Name
+		}
+	}
+	return ""
 }
 
 func enumShort(values []string) map[string]string {
@@ -569,7 +593,7 @@ func (p *Plan) transitionsFor(lib *Library, t *listTarget, producer *chain.Step,
 			continue
 		}
 		carrier := carrierField(m, t.itemMsg)
-		if carrier == "" {
+		if carrier == "" && !t.flatState {
 			continue
 		}
 		c, _ := lib.Get(rpc)
@@ -582,7 +606,15 @@ func (p *Plan) transitionsFor(lib *Library, t *listTarget, producer *chain.Step,
 		if field == "" {
 			continue
 		}
-		value := stateIn([]string{c.Exports[carrier], c.Summary}, values, short)
+		texts := []string{c.Exports[carrier], c.Summary}
+		status := ""
+		if carrier == "" {
+			if status = statusField(m, values); status == "" {
+				continue
+			}
+			texts = []string{c.Terminal[status], c.Exports[status], c.Summary}
+		}
+		value := stateIn(texts, values, short)
 		if value == "" || seen[value] {
 			continue
 		}
@@ -595,7 +627,7 @@ func (p *Plan) transitionsFor(lib *Library, t *listTarget, producer *chain.Step,
 		}
 		seen[value] = true
 		delete(blocked, value)
-		out = append(out, transition{method: m, contract: c, field: field, value: value})
+		out = append(out, transition{method: m, contract: c, field: field, value: value, flat: carrier == "", status: status})
 	}
 	return out, blocked
 }

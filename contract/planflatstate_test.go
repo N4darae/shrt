@@ -1,0 +1,110 @@
+package contract_test
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/N4darae/shrt/catalog/catalogtest"
+	"github.com/N4darae/shrt/chain"
+	"github.com/N4darae/shrt/contract"
+)
+
+const flatStatesOverlay = flatSlotsOverlay + `    shrt.flat.v1.ScheduleService/GetBooking:
+        summary: reads one booking with its status
+        required: [booking_id]
+        fields:
+            booking_id:
+                from: shrt.flat.v1.ScheduleService/Book->booking_id
+        status: draft
+    shrt.flat.v1.ScheduleService/Cancel:
+        summary: cancels a BOOKED booking
+        required: [booking_id, reason]
+        fields:
+            booking_id:
+                from: shrt.flat.v1.ScheduleService/Book->booking_id
+            reason:
+                value: no longer needed
+        terminal:
+            status: BOOKING_STATUS_CANCELLED after success
+        status: draft
+    shrt.flat.v1.ScheduleService/Attend:
+        summary: records that the patient came to a BOOKED booking
+        required: [booking_id]
+        fields:
+            booking_id:
+                from: shrt.flat.v1.ScheduleService/Book->booking_id
+        failures:
+            - reason: INVALID_STATE
+              when: the booking is BOOKING_STATUS_CANCELLED
+        exports:
+            visit_id: the visit recorded
+        status: draft
+`
+
+func TestPlanRefusesAStateOfARecordWhoseWriteAnswersOnlyItsID(t *testing.T) {
+	path, ok := chain.EnvelopePath(), chain.EnvelopeOK()
+	contract.ApplyConventions(nil, "result.code", "SUCCESS")
+	t.Cleanup(func() { contract.ApplyConventions(nil, path, ok) })
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/Attend", libraryFrom(t, flatStatesOverlay), catalogtest.Flat(), "attend")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var move, refused, fixture string
+	for _, st := range p.Chain.Steps {
+		switch {
+		case st.Call == "shrt.flat.v1.ScheduleService/Cancel":
+			move = st.ID
+			if st.Body["reason"] != "no longer needed" {
+				t.Fatalf("%s must send the contract's reason, or the move itself is refused: %v", st.ID, st.Body)
+			}
+			got := map[string]string{}
+			for _, e := range st.Expect {
+				got[e.Path] = fmt.Sprint(e.Equals)
+			}
+			if got["status"] != "BOOKING_STATUS_CANCELLED" {
+				t.Fatalf("%s answers its status flat, so it must assert status is BOOKING_STATUS_CANCELLED: %+v", st.ID, st.Expect)
+			}
+			fixture = fmt.Sprint(st.Body["booking_id"])
+		case st.Call == "shrt.flat.v1.ScheduleService/Attend" && st.ID != "attend" && strings.Contains(st.ID, "cancelled"):
+			refused = st.ID
+			got := map[string]string{}
+			for _, e := range st.Expect {
+				got[e.Path] = fmt.Sprint(e.Equals)
+			}
+			if got["result.code"] != "INVALID_STATE" {
+				t.Fatalf("%s must expect INVALID_STATE: %+v", st.ID, st.Expect)
+			}
+			if fmt.Sprint(st.Body["booking_id"]) != fixture {
+				t.Fatalf("%s must attend the booking %s cancelled (%s), got %v", st.ID, move, fixture, st.Body["booking_id"])
+			}
+		}
+	}
+	for _, st := range p.Chain.Steps {
+		if strings.Contains(st.ID, "attend_to_") {
+			t.Fatalf("Attend answers no status, so %s cannot be what moves a booking to a state", st.ID)
+		}
+	}
+	if move == "" || refused == "" {
+		ids := []string{}
+		for _, st := range p.Chain.Steps {
+			ids = append(ids, st.ID)
+		}
+		t.Fatalf("Attend declares INVALID_STATE for a cancelled booking and Cancel moves one there, so the plan must "+
+			"cancel a booking of its own and expect Attend on it refused, though Book answers only booking_id: %v\n%s",
+			ids, strings.Join(p.Notes, "\n"))
+	}
+}
+
+func TestPlanDoesNotTakeAWriteThatAnswersNoStatusForAMove(t *testing.T) {
+	overlay := strings.Replace(flatStatesOverlay, "when: the booking is BOOKING_STATUS_CANCELLED", "when: the booking is BOOKING_STATUS_BOOKED", 1)
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/Attend", libraryFrom(t, overlay), catalogtest.Flat(), "attend")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, st := range p.Chain.Steps {
+		if strings.Contains(st.ID, "_to_booked") {
+			t.Fatalf("Attend's summary mentions a BOOKED booking, but it answers no status, so %s does not move one there", st.ID)
+		}
+	}
+}

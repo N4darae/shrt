@@ -34,6 +34,7 @@ type listTarget struct {
 	anchor    string
 	unscoped  bool
 	own       []string
+	flatState bool
 }
 
 func (p *Plan) discriminateListOrder(lib *Library, grow func(*chain.Step) bool) {

@@ -19,6 +19,7 @@ type stateEntity struct {
 	idField  string
 	state    *catalog.Field
 	via      string
+	flat     bool
 }
 
 func (p *Plan) entityStates(lib *Library, st *chain.Step, c *RPCContract) []stateEntity {
@@ -68,6 +69,53 @@ func (p *Plan) entityStates(lib *Library, st *chain.Step, c *RPCContract) []stat
 	return out
 }
 
+func (p *Plan) flatEntityStates(lib *Library, st *chain.Step, c *RPCContract) []stateEntity {
+	out := []stateEntity{}
+	for _, name := range sortedFieldNames(c.Fields) {
+		f := c.Fields[name]
+		if f == nil || f.From == "" || strings.Contains(name, ".") {
+			continue
+		}
+		ref, err := ParseRef(f.From)
+		if err != nil || strings.Contains(ref.Path, ".") {
+			continue
+		}
+		key, ok := namecase.LookupKey(st.Body, name)
+		if !ok {
+			continue
+		}
+		text, _ := st.Body[key].(string)
+		src, isRef := refSource(text)
+		if !isRef {
+			continue
+		}
+		prod := p.stepByID(src)
+		if prod == nil || chain.IsReadOnlyCall(prod.Call) || canonicalCall(p.cat, prod.Call) != canonicalCall(p.cat, ref.RPC) {
+			continue
+		}
+		pm, err := p.cat.Lookup(prod.Call)
+		if err != nil || !answersID(pm, ref.Path) {
+			continue
+		}
+		er, ok := p.readerFor(lib, prod, ref.Path)
+		if !ok {
+			continue
+		}
+		for _, fd := range catalog.DescribeMessage(er.reader.Output()).Fields {
+			if fd.Name != er.carrier {
+				continue
+			}
+			for _, sf := range fd.Fields {
+				if len(sf.EnumValues) > 1 && !sf.Repeated {
+					out = append(out, stateEntity{field: key, producer: prod, idPath: ref.Path, carrier: fd.Name, itemMsg: fd.Message, idField: ref.Path, state: sf, flat: true})
+					break
+				}
+			}
+		}
+	}
+	return out
+}
+
 func failureState(f Failure, values []string, short map[string]string) string {
 	for _, v := range values {
 		re := regexp.MustCompile(`(?i)\b(?:` + regexp.QuoteMeta(short[v]) + `|` + regexp.QuoteMeta(v) + `)\b`)
@@ -102,12 +150,12 @@ func (p *Plan) probeStateRefusals(lib *Library, isTarget func(*chain.Step) bool)
 		if err != nil {
 			continue
 		}
-		for _, e := range p.entityStates(lib, st, c) {
+		for _, e := range append(p.entityStates(lib, st, c), p.flatEntityStates(lib, st, c)...) {
 			values := e.state.EnumValues[1:]
 			short := enumShort(e.state.EnumValues)
 			initial := ""
 			if pc, ok := lib.Get(e.producer.Call); ok {
-				initial = stateIn([]string{pc.Exports[e.carrier], pc.Summary}, values, short)
+				initial = stateIn([]string{pc.Exports[e.carrier], pc.Exports[e.idPath], pc.Summary}, values, short)
 			}
 			var transitions []transition
 			for _, f := range lib.AllFailures(st.Call) {
@@ -119,7 +167,10 @@ func (p *Plan) probeStateRefusals(lib *Library, isTarget func(*chain.Step) bool)
 					continue
 				}
 				if transitions == nil {
-					t := &listTarget{step: st, itemMsg: e.itemMsg, itemID: e.idField, carrier: e.carrier}
+					t := &listTarget{step: st, itemMsg: e.itemMsg, itemID: e.idField, carrier: e.carrier, flatState: e.flat}
+					if e.flat {
+						t.carrier = ""
+					}
 					transitions, _ = p.transitionsFor(lib, t, e.producer, values, short, initial)
 				}
 				var move *transition
@@ -159,6 +210,14 @@ func (p *Plan) addStateRefusal(lib *Library, st *chain.Step, m *catalog.Method, 
 		Auth:        move.contract.Auth,
 		Body:        body,
 		Expect:      append(SuccessExpectation(move.method), chain.Expectation{Path: e.carrier + "." + e.state.Name, Equals: move.value}),
+	}
+	if move.flat {
+		moved.Expect = SuccessExpectation(move.method)
+		if move.status != "" {
+			moved.Expect = append(moved.Expect, chain.Expectation{Path: move.status, Equals: move.value})
+		}
+		contractValues(moved.Body, move.contract, move.method)
+		setBodyPath(moved.Body, move.field, fixtureID)
 	}
 
 	refused := copyStep(st, p.freeStepID(st.ID+"_when_"+label))
