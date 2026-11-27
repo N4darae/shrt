@@ -124,3 +124,27 @@ func TestPlanForAListWithNoStatedOrderAssertsNoPosition(t *testing.T) {
 		t.Fatalf("the plan says how to have the order asserted: %v", p.Notes)
 	}
 }
+
+func TestPlanForAListSortedByAKeyNotVariedStillAssertsItsFixtures(t *testing.T) {
+	lib := libraryFrom(t, listOverlay("lists products whose sku starts with a prefix, sorted by weight"))
+	p, err := contract.BuildPlan("shop.catalog.v1.ProductService/ListProducts", lib, catalogtest.Shop(), "list")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, _ := p.Chain.Step("list_products")
+	raw, _ := p.YAML()
+	if strings.Contains(string(raw), "products.0.id_product") {
+		t.Fatalf("weight is no field the fixtures vary, so no position may be asserted:\n%s", raw)
+	}
+	held, closed := 0, false
+	for _, e := range list.Expect {
+		if m, ok := e.Includes.(map[string]any); ok && e.Path == "products" && strings.HasPrefix(fmt.Sprint(m["id_product"]), "${create_product") {
+			held++
+		}
+		closed = closed || e.Path == "products.4" && e.Exists != nil && !*e.Exists
+	}
+	if held != 4 || !closed {
+		t.Fatalf("with no position to assert, list_products still asserts each of its four fixtures by id and no fifth "+
+			"item, or a backend that lists none of them passes:\n%s", raw)
+	}
+}

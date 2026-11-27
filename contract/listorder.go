@@ -412,8 +412,10 @@ func (p *Plan) noteOrder(t *listTarget, ranks map[string][]int, lib *Library) {
 		}
 	}
 	if order == nil {
-		p.note("step %s: the contract says %s is sorted by %q, which is no field shrt varied among %s, so no position is asserted",
-			t.step.ID, t.listPath, key, strings.Join(keys, ", "))
+		p.note("step %s: the contract says %s is sorted by %q, which is no field shrt varied among %s, so no position is asserted, "+
+			"only that each fixture is in it by id (includes:)", t.step.ID, t.listPath, key, strings.Join(keys, ", "))
+		p.assertMembers(t)
+		t.step.Expect = append(t.step.Expect, chain.Expectation{Path: fmt.Sprintf("%s.%d", t.listPath, len(members)), Exists: boolPtr(false)})
 		return
 	}
 	if desc {
