@@ -65,7 +65,7 @@ func (p *Plan) probeEmptyFilter(lib *Library, t *listTarget, key string) {
 	probe.Expect = SuccessExpectation(m)
 	ids := []string{}
 	for _, f := range fixtures {
-		probe.Expect = append(probe.Expect, chain.Expectation{Path: t.listPath, Includes: map[string]any{t.itemID: "${" + f.ID + "." + t.carrier + "." + t.itemID + "}"}})
+		probe.Expect = append(probe.Expect, chain.Expectation{Path: t.listPath, Includes: map[string]any{t.itemID: t.idRef(f)}})
 		ids = append(ids, f.ID)
 	}
 	probe.Expect = append(probe.Expect, chain.Expectation{Path: fmt.Sprintf("%s.%d", t.listPath, len(fixtures)-1), Exists: boolPtr(true)})

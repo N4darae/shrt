@@ -407,10 +407,10 @@ func (p *Plan) assertListed(c *RPCContract, st *chain.Step, m *catalog.Method, s
 	key, desc, stated := stateOrder(c, t.listPath)
 	positional := stated && !desc && creationWord.MatchString(key)
 	for i, prod := range t.producers {
-		id := "${" + prod.ID + "." + t.carrier + "." + t.itemID + "}"
+		id := t.idRef(prod)
 		v := ""
 		if field != nil {
-			v = state(prod, t.carrier, field)
+			v = state(prod, t.entity(), field)
 		}
 		if !positional {
 			want := map[string]any{t.itemID: id}

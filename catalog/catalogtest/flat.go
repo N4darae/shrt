@@ -1,0 +1,52 @@
+package catalogtest
+
+import (
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/descriptorpb"
+
+	"github.com/N4darae/shrt/catalog"
+)
+
+func Flat() *catalog.Catalog {
+	raw, err := proto.Marshal(&descriptorpb.FileDescriptorSet{File: []*descriptorpb.FileDescriptorProto{flatFile()}})
+	if err != nil {
+		panic(err)
+	}
+	cat, err := catalog.Parse(raw)
+	if err != nil {
+		panic(err)
+	}
+	return cat
+}
+
+func flatFile() *descriptorpb.FileDescriptorProto {
+	i64 := descriptorpb.FieldDescriptorProto_TYPE_INT64
+	return &descriptorpb.FileDescriptorProto{
+		Name:    proto.String("shrt/flat/v1/flat.proto"),
+		Package: proto.String("shrt.flat.v1"),
+		Syntax:  proto.String("proto3"),
+		MessageType: []*descriptorpb.DescriptorProto{
+			message("Result", str("code", 1)),
+			message("Slot", str("slot_id", 1), str("doctor_id", 2), num("starts_at", 3, i64)),
+			message("CreateDoctorRequest", str("full_name", 1)),
+			message("CreateDoctorResponse", msg("result", 1, ".shrt.flat.v1.Result"), str("doctor_id", 2)),
+			message("OpenSlotRequest", str("doctor_id", 1), num("starts_at", 2, i64)),
+			message("OpenSlotResponse", msg("result", 1, ".shrt.flat.v1.Result"), str("slot_id", 2)),
+			message("ListSlotsRequest", str("doctor_id", 1)),
+			message("ListSlotsResponse", msg("result", 1, ".shrt.flat.v1.Result"), repeated(msg("slots", 2, ".shrt.flat.v1.Slot"))),
+			message("Booking", str("booking_id", 1), str("slot_id", 2)),
+			message("BookRequest", str("slot_id", 1)),
+			message("BookResponse", msg("result", 1, ".shrt.flat.v1.Result"), str("booking_id", 2)),
+			message("ListBookingsResponse", msg("result", 1, ".shrt.flat.v1.Result"), repeated(msg("bookings", 2, ".shrt.flat.v1.Booking"))),
+		},
+		Service: []*descriptorpb.ServiceDescriptorProto{
+			service("ScheduleService",
+				method("CreateDoctor", ".shrt.flat.v1.CreateDoctorRequest", ".shrt.flat.v1.CreateDoctorResponse"),
+				method("OpenSlot", ".shrt.flat.v1.OpenSlotRequest", ".shrt.flat.v1.OpenSlotResponse"),
+				method("ListSlots", ".shrt.flat.v1.ListSlotsRequest", ".shrt.flat.v1.ListSlotsResponse"),
+				method("Book", ".shrt.flat.v1.BookRequest", ".shrt.flat.v1.BookResponse"),
+				method("ListBookings", ".shrt.flat.v1.ListSlotsRequest", ".shrt.flat.v1.ListBookingsResponse"),
+			),
+		},
+	}
+}

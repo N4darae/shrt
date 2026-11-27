@@ -26,7 +26,7 @@ func (p *Plan) statesBefore(lib *Library, t *listTarget, values []string, short 
 	out := map[string]string{}
 	refs := map[string]string{}
 	for _, prod := range t.producers {
-		refs[prod.ID] = "${" + prod.ID + "." + t.carrier + "." + t.itemID + "}"
+		refs[prod.ID] = t.idRef(prod)
 	}
 	for _, s := range p.Chain.Steps {
 		if s == t.step {

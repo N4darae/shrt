@@ -62,6 +62,32 @@ func carrierField(m *catalog.Method, msg string) string {
 	return ""
 }
 
+func answersID(m *catalog.Method, id string) bool {
+	f := fieldByName(catalog.DescribeMessage(m.Output()).Fields, id)
+	return f != nil && !f.Repeated && f.Kind == "string"
+}
+
+func (p *Plan) parentsListed(prod, list *chain.Step) bool {
+	listed := referencedSteps(list.Body)
+	for _, id := range referencedSteps(prod.Body) {
+		if parent := p.stepByID(id); parent != nil && !chain.IsReadOnlyCall(parent.Call) && !containsString(listed, id) {
+			return false
+		}
+	}
+	return true
+}
+
+func (t *listTarget) idRef(prod *chain.Step) string {
+	return "${" + prod.ID + "." + join(t.carrier, t.itemID) + "}"
+}
+
+func (t *listTarget) entity() string {
+	if t.carrier == "" {
+		return t.itemID
+	}
+	return t.carrier
+}
+
 func (p *Plan) listTargetFor(st *chain.Step, grow bool) *listTarget {
 	if st == nil || !chain.IsReadOnlyCall(st.Call) {
 		return nil
@@ -94,7 +120,7 @@ func (p *Plan) listTargetFor(st *chain.Step, grow bool) *listTarget {
 			continue
 		}
 		carrier := carrierField(pm, list.Message)
-		if carrier == "" {
+		if carrier == "" && !(answersID(pm, t.itemID) && p.parentsListed(prod, st)) {
 			continue
 		}
 		if call != "" && prod.Call != call {
@@ -399,7 +425,7 @@ func (p *Plan) noteOrder(t *listTarget, ranks map[string][]int, lib *Library) {
 		prod := t.producers[k]
 		t.step.Expect = append(t.step.Expect, chain.Expectation{
 			Path:   fmt.Sprintf("%s.%d.%s", t.listPath, i, t.itemID),
-			Equals: "${" + prod.ID + "." + t.carrier + "." + t.itemID + "}",
+			Equals: t.idRef(prod),
 		})
 	}
 	t.step.Expect = append(t.step.Expect, chain.Expectation{Path: fmt.Sprintf("%s.%d", t.listPath, len(order)), Exists: boolPtr(false)})
@@ -431,7 +457,7 @@ func (p *Plan) orderAllMembers(t *listTarget, members []*chain.Step, key string,
 		prod := members[k]
 		t.step.Expect = append(t.step.Expect, chain.Expectation{
 			Path:   fmt.Sprintf("%s.%d.%s", t.listPath, i, t.itemID),
-			Equals: "${" + prod.ID + "." + t.carrier + "." + t.itemID + "}",
+			Equals: t.idRef(prod),
 		})
 	}
 	t.step.Expect = append(t.step.Expect, chain.Expectation{Path: fmt.Sprintf("%s.%d", t.listPath, len(order)), Exists: boolPtr(false)})
@@ -505,7 +531,7 @@ func memberOrder(members []*chain.Step, key string) ([]int, string) {
 
 func (p *Plan) assertMembers(t *listTarget) {
 	for _, prod := range append(append([]*chain.Step{}, t.producers...), t.extra...) {
-		want := "${" + prod.ID + "." + t.carrier + "." + t.itemID + "}"
+		want := t.idRef(prod)
 		held := false
 		for _, e := range t.step.Expect {
 			if m, ok := e.Includes.(map[string]any); ok && e.Path == t.listPath && m[t.itemID] == want {

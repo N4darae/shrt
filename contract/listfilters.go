@@ -383,7 +383,7 @@ func (p *Plan) filterByState(lib *Library, t *listTarget) {
 	first := t.producers[0]
 	initial := ""
 	if c, ok := lib.Get(canonicalCall(p.cat, first.Call)); ok {
-		initial = stateIn([]string{c.Exports[t.carrier], c.Summary}, values, short)
+		initial = stateIn([]string{c.Exports[t.entity()], c.Summary}, values, short)
 	}
 	transitions, blocked := p.transitionsFor(lib, t, first, values, short, initial)
 	moved := p.statesBefore(lib, t, values, short)
@@ -415,14 +415,14 @@ func (p *Plan) filterByState(lib *Library, t *listTarget) {
 		}
 		suffix := strings.TrimPrefix(prod.ID, first.ID)
 		body := catalog.ScaffoldWith(tr.method.Input(), catalog.ScaffoldOptions{})
-		setBodyPath(body, tr.field, "${"+prod.ID+"."+t.carrier+"."+t.itemID+"}")
+		setBodyPath(body, tr.field, t.idRef(prod))
 		step := &chain.Step{
 			ID:          p.freeStepID(defaultID(tr.method.Name) + suffix),
 			Description: fmt.Sprintf("moves %s to %s, so the fixtures sit in different states for the filtered lists.", prod.ID, short[tr.value]),
 			Call:        tr.method.FullName,
 			Auth:        tr.contract.Auth,
 			Body:        body,
-			Expect:      append(SuccessExpectation(tr.method), chain.Expectation{Path: t.carrier + "." + stateField.Name, Equals: tr.value}),
+			Expect:      append(SuccessExpectation(tr.method), chain.Expectation{Path: join(carrierField(tr.method, t.itemMsg), stateField.Name), Equals: tr.value}),
 		}
 		added = append(added, step)
 	}
@@ -443,7 +443,7 @@ func (p *Plan) filterByState(lib *Library, t *listTarget) {
 		after.Description = fmt.Sprintf("the list as before, with no filter, after %s: every fixture is still listed, in the state it was left in.", strings.Join(moveIDs, ", "))
 		after.Expect = SuccessExpectation(lm)
 		for i, prod := range t.producers {
-			id := "${" + prod.ID + "." + t.carrier + "." + t.itemID + "}"
+			id := t.idRef(prod)
 			v, known := assigned[prod]
 			if creation {
 				after.Expect = append(after.Expect, chain.Expectation{Path: fmt.Sprintf("%s.%d.%s", t.listPath, i, t.itemID), Equals: id})
@@ -475,7 +475,7 @@ func (p *Plan) filterByState(lib *Library, t *listTarget) {
 		for i, prod := range matching {
 			if creation || len(matching) == 1 {
 				filtered.Expect = append(filtered.Expect, chain.Expectation{
-					Path: fmt.Sprintf("%s.%d.%s", t.listPath, i, t.itemID), Equals: "${" + prod.ID + "." + t.carrier + "." + t.itemID + "}"})
+					Path: fmt.Sprintf("%s.%d.%s", t.listPath, i, t.itemID), Equals: t.idRef(prod)})
 			}
 			filtered.Expect = append(filtered.Expect, chain.Expectation{Path: fmt.Sprintf("%s.%d.%s", t.listPath, i, stateField.Name), Equals: v})
 		}
@@ -511,7 +511,7 @@ func (p *Plan) filterByState(lib *Library, t *listTarget) {
 	}
 	if len(unreached) > 0 {
 		msg += fmt.Sprintf(". No producer in the contracts reaches %s (a write whose response carries the %s and whose summary or "+
-			"exports name the state it leaves it in), so the filter on it is not probed", strings.Join(unreached, ", "), t.carrier)
+			"exports name the state it leaves it in), so the filter on it is not probed", strings.Join(unreached, ", "), t.entity())
 	}
 	if len(waiting) > 0 {
 		msg += fmt.Sprintf(". The filter on %s is not probed either: %s, which this plan does not call",
@@ -551,7 +551,7 @@ func (p *Plan) transitionsFor(lib *Library, t *listTarget, producer *chain.Step,
 	if err != nil {
 		return nil, blocked
 	}
-	idPath := t.carrier + "." + t.itemID
+	idPath := join(t.carrier, t.itemID)
 	out := []transition{}
 	seen := map[string]bool{initial: true}
 	rpcs := lib.RPCs()
