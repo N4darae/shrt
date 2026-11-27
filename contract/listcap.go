@@ -114,6 +114,10 @@ func (p *Plan) addListCap(lib *Library, st *chain.Step, listPath, itemID string,
 	for _, mb := range members {
 		refs = append(refs, mb[1])
 	}
+	own := &listTarget{}
+	if carrierRef == "."+itemID+"}" {
+		own.own, _ = p.ownParents(first, st)
+	}
 	made := []string{}
 	for n := len(members) + 1; n <= want; n++ {
 		id := p.freeStepID(first.ID)
@@ -130,6 +134,7 @@ func (p *Plan) addListCap(lib *Library, st *chain.Step, listPath, itemID string,
 		renameStepRefs(clone, first.ID, id)
 		clone.Description = fmt.Sprintf("another %s with its own values, fixture %d of %d for %s.", shortRPC(first.Call), n, want, st.ID)
 		p.Chain.Steps = append(p.Chain.Steps, clone)
+		p.giveOwnParents(own, clone, nil)
 		made = append(made, id)
 		refs = append(refs, "${"+id+carrierRef)
 	}

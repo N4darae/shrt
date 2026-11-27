@@ -65,6 +65,23 @@ rpcs:
             doctor_id:
                 from: shrt.flat.v1.ScheduleService/CreateDoctor->doctor_id
         status: draft
+    shrt.flat.v1.ScheduleService/Confirm:
+        summary: confirms a booking
+        required: [booking_id]
+        fields:
+            booking_id:
+                from: shrt.flat.v1.ScheduleService/Book->booking_id
+        exports:
+            confirmation_id: the confirmation made
+        status: draft
+    shrt.flat.v1.ScheduleService/ListConfirmations:
+        summary: lists the confirmations of one doctor's bookings
+        required: [doctor_id]
+        needs: [shrt.flat.v1.ScheduleService/Confirm]
+        fields:
+            doctor_id:
+                from: shrt.flat.v1.ScheduleService/CreateDoctor->doctor_id
+        status: draft
 `
 
 func TestPlanForAListWhoseProducerAnswersTheIDFlatAssertsItsFixtures(t *testing.T) {
@@ -90,15 +107,48 @@ func TestPlanForAListWhoseProducerAnswersTheIDFlatAssertsItsFixtures(t *testing.
 	}
 }
 
-func TestPlanForAListDoesNotCopyAFlatProducerThatActsOnARecordTheListDoesNotName(t *testing.T) {
-	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/ListBookings", libraryFrom(t, flatSlotsOverlay), catalogtest.Flat(), "list")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, st := range p.Chain.Steps {
-		if st.Call == "shrt.flat.v1.ScheduleService/Book" && st.ID != "book" {
-			t.Fatalf("Book answers booking_id flat but books open_slot, which ListBookings does not name, so a copy of it "+
-				"would book the same slot again; got %s:\n%s", st.ID, strings.Join(p.Notes, "\n"))
+func TestPlanForAListGivesEachCopyOfAFlatProducerItsOwnRecordsTheListDoesNotName(t *testing.T) {
+	for _, tc := range []struct{ rpc, list, path string }{
+		{"ListBookings", "list_bookings", "bookings"},
+		{"ListConfirmations", "list_confirmations", "confirmations"},
+	} {
+		p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/"+tc.rpc, libraryFrom(t, flatSlotsOverlay), catalogtest.Flat(), "list")
+		if err != nil {
+			t.Fatal(err)
+		}
+		list, ok := p.Chain.Step(tc.list)
+		if !ok {
+			t.Fatalf("no %s step: %+v", tc.list, p.Chain.Steps)
+		}
+		members := 0
+		for _, e := range list.Expect {
+			if _, ok := e.Includes.(map[string]any); ok && e.Path == tc.path {
+				members++
+			}
+		}
+		slots := map[string]string{}
+		pos := map[string]int{}
+		for i, st := range p.Chain.Steps {
+			pos[st.ID] = i
+			if st.Call == "shrt.flat.v1.ScheduleService/Book" {
+				slot := fmt.Sprint(st.Body["slot_id"])
+				if other, taken := slots[slot]; taken {
+					t.Fatalf("%s: %s and %s both book %s, so the second is refused as a double booking: each copy "+
+						"needs its own OpenSlot", tc.rpc, other, st.ID, slot)
+				}
+				slots[slot] = st.ID
+			}
+		}
+		for slot, book := range slots {
+			src := strings.TrimSuffix(strings.TrimPrefix(slot, "${"), ".slot_id}")
+			opened, ok := p.Chain.Step(src)
+			if !ok || pos[src] > pos[book] || fmt.Sprint(opened.Body["doctor_id"]) != "${create_doctor.doctor_id}" {
+				t.Fatalf("%s: %s books %s, which must be a slot of create_doctor opened before it", tc.rpc, book, slot)
+			}
+		}
+		if members < 3 || len(slots) < 3 {
+			t.Fatalf("%s: the producer answers its id flat, so %s can hold fixtures by id once each has its own "+
+				"records; got %d includes over %d bookings:\n%s", tc.rpc, tc.list, members, len(slots), strings.Join(p.Notes, "\n"))
 		}
 	}
 }

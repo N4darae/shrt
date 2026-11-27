@@ -38,6 +38,10 @@ func flatFile() *descriptorpb.FileDescriptorProto {
 			message("BookRequest", str("slot_id", 1)),
 			message("BookResponse", msg("result", 1, ".shrt.flat.v1.Result"), str("booking_id", 2)),
 			message("ListBookingsResponse", msg("result", 1, ".shrt.flat.v1.Result"), repeated(msg("bookings", 2, ".shrt.flat.v1.Booking"))),
+			message("Confirmation", str("confirmation_id", 1), str("booking_id", 2)),
+			message("ConfirmRequest", str("booking_id", 1)),
+			message("ConfirmResponse", msg("result", 1, ".shrt.flat.v1.Result"), str("confirmation_id", 2)),
+			message("ListConfirmationsResponse", msg("result", 1, ".shrt.flat.v1.Result"), repeated(msg("confirmations", 2, ".shrt.flat.v1.Confirmation"))),
 		},
 		Service: []*descriptorpb.ServiceDescriptorProto{
 			service("ScheduleService",
@@ -46,6 +50,8 @@ func flatFile() *descriptorpb.FileDescriptorProto {
 				method("ListSlots", ".shrt.flat.v1.ListSlotsRequest", ".shrt.flat.v1.ListSlotsResponse"),
 				method("Book", ".shrt.flat.v1.BookRequest", ".shrt.flat.v1.BookResponse"),
 				method("ListBookings", ".shrt.flat.v1.ListSlotsRequest", ".shrt.flat.v1.ListBookingsResponse"),
+				method("Confirm", ".shrt.flat.v1.ConfirmRequest", ".shrt.flat.v1.ConfirmResponse"),
+				method("ListConfirmations", ".shrt.flat.v1.ListSlotsRequest", ".shrt.flat.v1.ListConfirmationsResponse"),
 			),
 		},
 	}

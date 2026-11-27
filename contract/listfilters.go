@@ -194,6 +194,7 @@ func (p *Plan) otherParent(lib *Library, t *listTarget, scope listScope) []strin
 	renameStepRefs(item, scope.parent.ID, parent.ID)
 	renameStepRefs(item, t.producers[0].ID, item.ID)
 	p.insertBefore(t.step.ID, parent, item)
+	p.giveOwnParents(t, item, map[string]string{scope.parent.ID: parent.ID})
 	return []string{fmt.Sprintf("%s, which belongs to %s (another %s)", item.ID, parent.ID, noun)}
 }
 

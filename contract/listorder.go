@@ -2,6 +2,7 @@ package contract
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"sort"
 	"strconv"
@@ -31,6 +32,7 @@ type listTarget struct {
 	carrier   string
 	anchor    string
 	unscoped  bool
+	own       []string
 }
 
 func (p *Plan) discriminateListOrder(lib *Library, grow func(*chain.Step) bool) {
@@ -67,14 +69,80 @@ func answersID(m *catalog.Method, id string) bool {
 	return f != nil && !f.Repeated && f.Kind == "string"
 }
 
-func (p *Plan) parentsListed(prod, list *chain.Step) bool {
+func (p *Plan) ownParents(prod, list *chain.Step) ([]string, bool) {
 	listed := referencedSteps(list.Body)
-	for _, id := range referencedSteps(prod.Body) {
-		if parent := p.stepByID(id); parent != nil && !chain.IsReadOnlyCall(parent.Call) && !containsString(listed, id) {
-			return false
+	named := map[string]bool{}
+	for _, id := range listed {
+		if s := p.stepByID(id); s != nil {
+			named[s.Call] = true
 		}
 	}
-	return true
+	own := map[string]bool{}
+	var walk func(st *chain.Step, direct bool) bool
+	walk = func(st *chain.Step, direct bool) bool {
+		for _, id := range referencedSteps(st.Body) {
+			parent := p.stepByID(id)
+			if parent == nil || chain.IsReadOnlyCall(parent.Call) || containsString(listed, id) || own[id] {
+				continue
+			}
+			if named[parent.Call] {
+				return false
+			}
+			if !direct && !p.readsWrite(parent) {
+				continue
+			}
+			own[id] = true
+			if !walk(parent, false) {
+				return false
+			}
+		}
+		return true
+	}
+	if !walk(prod, true) {
+		return nil, false
+	}
+	out := []string{}
+	for _, st := range p.Chain.Steps {
+		if own[st.ID] {
+			out = append(out, st.ID)
+		}
+	}
+	return out, true
+}
+
+func (p *Plan) readsWrite(st *chain.Step) bool {
+	for _, id := range referencedSteps(st.Body) {
+		if parent := p.stepByID(id); parent != nil && !chain.IsReadOnlyCall(parent.Call) {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *Plan) giveOwnParents(t *listTarget, item *chain.Step, rename map[string]string) {
+	renamed := maps.Clone(rename)
+	if renamed == nil {
+		renamed = map[string]string{}
+	}
+	for _, id := range t.own {
+		src := p.stepByID(id)
+		if src == nil {
+			continue
+		}
+		parent := copyStep(src, p.freeStepID(id))
+		parent.Export = nil
+		parent.Description = fmt.Sprintf("another %s, for %s alone.", shortRPC(src.Call), item.ID)
+		for from, to := range renamed {
+			renameStepRefs(parent, from, to)
+		}
+		renameStepRefs(parent, id, parent.ID)
+		if p.lib != nil {
+			p.freshen(p.lib, parent)
+		}
+		p.insertBefore(item.ID, parent)
+		renameStepRefs(item, id, parent.ID)
+		renamed[id] = parent.ID
+	}
 }
 
 func (t *listTarget) idRef(prod *chain.Step) string {
@@ -120,13 +188,17 @@ func (p *Plan) listTargetFor(st *chain.Step, grow bool) *listTarget {
 			continue
 		}
 		carrier := carrierField(pm, list.Message)
-		if carrier == "" && !(answersID(pm, t.itemID) && p.parentsListed(prod, st)) {
+		own, separate := p.ownParents(prod, st)
+		if carrier == "" && !(answersID(pm, t.itemID) && separate) {
 			continue
 		}
 		if call != "" && prod.Call != call {
 			continue
 		}
 		call, t.carrier = prod.Call, carrier
+		if carrier == "" && len(t.producers) == 0 {
+			t.own = own
+		}
 		t.producers = append(t.producers, prod)
 	}
 	if len(t.producers) == 0 || t.itemID == "" || (!grow && len(t.producers) < 2) {
@@ -187,6 +259,7 @@ func (p *Plan) orderFixtures(t *listTarget, lib *Library) {
 		id := p.freeStepID(first.ID)
 		clone := copyStep(first, id)
 		p.insertAfter(last.ID, clone)
+		p.giveOwnParents(t, clone, nil)
 		t.producers = append(t.producers, clone)
 	}
 	if t.anchor == "" {
