@@ -64,10 +64,24 @@ func creatorOf(msg string, lib *Library, cat *catalog.Catalog) string {
 	return ""
 }
 
+func itemIDOf(msg string, cat *catalog.Catalog) string {
+	mt, err := cat.Types().FindMessageByName(protoreflect.FullName(msg))
+	if err != nil {
+		return ""
+	}
+	for _, f := range catalog.DescribeMessage(mt.Descriptor()).Fields {
+		if IsEntityIDField(f.Name) && f.Kind == "string" {
+			return f.Name
+		}
+	}
+	return ""
+}
+
 func nodesReturn(nodes []string, msg string, cat *catalog.Catalog) bool {
+	id := itemIDOf(msg, cat)
 	for _, n := range nodes {
 		rpc, _ := SplitNode(n)
-		if m, err := cat.Lookup(rpc); err == nil && returnsMessage(m, msg) {
+		if m, err := cat.Lookup(rpc); err == nil && (returnsMessage(m, msg) || id != "" && answersID(m, id)) {
 			return true
 		}
 	}

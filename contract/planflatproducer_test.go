@@ -124,3 +124,15 @@ func TestPlanForAListKeepsTheFixturesItVariesWithinTheirStatedMaximum(t *testing
 		t.Fatalf("the fixtures must still differ in capacity, so an order by it is told apart from creation order: %v", seen)
 	}
 }
+
+func TestPlanForAListDoesNotSayNothingCreatesItsItemsWhenAFlatWriteDoes(t *testing.T) {
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/ListSlots", libraryFrom(t, flatSlotsOverlay), catalogtest.Flat(), "list")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range p.Notes {
+		if strings.Contains(n, "nothing in this chain creates") {
+			t.Fatalf("OpenSlot, which the list needs, answers slot_id, so the plan must not say nothing creates a slot: %s", n)
+		}
+	}
+}
