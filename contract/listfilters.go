@@ -182,6 +182,9 @@ func (p *Plan) insertBefore(id string, steps ...*chain.Step) {
 
 func (p *Plan) otherParent(lib *Library, t *listTarget, scope listScope) []string {
 	noun := strings.TrimPrefix(scope.parent.ID, "create_")
+	if words := namecase.Words(scope.parentKey); len(words) > 1 && words[len(words)-1] == "id" {
+		noun = strings.Join(words[:len(words)-1], "_")
+	}
 	parent := copyStep(scope.parent, p.freeStepID(scope.parent.ID+"_other"))
 	parent.Export = nil
 	parent.Description = fmt.Sprintf("another %s, whose items %s must not list.", noun, t.step.ID)

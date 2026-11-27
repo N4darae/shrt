@@ -186,3 +186,24 @@ func TestPlanForAListDoesNotSayNothingCreatesItsItemsWhenAFlatWriteDoes(t *testi
 		}
 	}
 }
+
+func TestPlanForAListNamesTheOtherParentByTheFilterNotByItsCreatingStep(t *testing.T) {
+	overlay := strings.ReplaceAll(flatSlotsOverlay, "CreateDoctor", "AddDoctor")
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/ListSlots", libraryFrom(t, overlay), catalogtest.Flat(), "list")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := p.Chain.Step("open_slot_other_doctor"); !ok {
+		ids := []string{}
+		for _, st := range p.Chain.Steps {
+			ids = append(ids, st.ID)
+		}
+		t.Fatalf("ListSlots filters by doctor_id, so the slot of another doctor is open_slot_other_doctor, "+
+			"whatever the rpc making the doctor is called: %v", ids)
+	}
+	for _, n := range p.Notes {
+		if strings.Contains(n, "another add_doctor") {
+			t.Fatalf("the note must say another doctor: %s", n)
+		}
+	}
+}

@@ -46,6 +46,7 @@ func flatFile() *descriptorpb.FileDescriptorProto {
 		Service: []*descriptorpb.ServiceDescriptorProto{
 			service("ScheduleService",
 				method("CreateDoctor", ".shrt.flat.v1.CreateDoctorRequest", ".shrt.flat.v1.CreateDoctorResponse"),
+				method("AddDoctor", ".shrt.flat.v1.CreateDoctorRequest", ".shrt.flat.v1.CreateDoctorResponse"),
 				method("OpenSlot", ".shrt.flat.v1.OpenSlotRequest", ".shrt.flat.v1.OpenSlotResponse"),
 				method("ListSlots", ".shrt.flat.v1.ListSlotsRequest", ".shrt.flat.v1.ListSlotsResponse"),
 				method("Book", ".shrt.flat.v1.BookRequest", ".shrt.flat.v1.BookResponse"),
