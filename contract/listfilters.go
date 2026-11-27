@@ -343,7 +343,7 @@ func stateIn(texts []string, values []string, short map[string]string) string {
 		}
 		last, at := "", -1
 		for _, v := range values {
-			re := regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(short[v]) + `\b`)
+			re := regexp.MustCompile(`(?i)\b(?:` + regexp.QuoteMeta(short[v]) + `|` + regexp.QuoteMeta(v) + `)\b`)
 			if loc := re.FindAllStringIndex(text, -1); len(loc) > 0 && loc[len(loc)-1][0] > at {
 				last, at = v, loc[len(loc)-1][0]
 			}

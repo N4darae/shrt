@@ -70,7 +70,7 @@ func (p *Plan) entityStates(lib *Library, st *chain.Step, c *RPCContract) []stat
 
 func failureState(f Failure, values []string, short map[string]string) string {
 	for _, v := range values {
-		re := regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(short[v]) + `\b`)
+		re := regexp.MustCompile(`(?i)\b(?:` + regexp.QuoteMeta(short[v]) + `|` + regexp.QuoteMeta(v) + `)\b`)
 		if re.MatchString(f.When) {
 			return v
 		}
