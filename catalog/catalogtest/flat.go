@@ -30,7 +30,7 @@ func flatFile() *descriptorpb.FileDescriptorProto {
 			message("Slot", str("slot_id", 1), str("doctor_id", 2), num("starts_at", 3, i64)),
 			message("CreateDoctorRequest", str("full_name", 1)),
 			message("CreateDoctorResponse", msg("result", 1, ".shrt.flat.v1.Result"), str("doctor_id", 2)),
-			message("OpenSlotRequest", str("doctor_id", 1), num("starts_at", 2, i64)),
+			message("OpenSlotRequest", str("doctor_id", 1), num("starts_at", 2, i64), num("capacity", 3, i64)),
 			message("OpenSlotResponse", msg("result", 1, ".shrt.flat.v1.Result"), str("slot_id", 2)),
 			message("ListSlotsRequest", str("doctor_id", 1)),
 			message("ListSlotsResponse", msg("result", 1, ".shrt.flat.v1.Result"), repeated(msg("slots", 2, ".shrt.flat.v1.Slot"))),

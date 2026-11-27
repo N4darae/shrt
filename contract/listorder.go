@@ -210,13 +210,25 @@ func (p *Plan) orderFixtures(t *listTarget, lib *Library) {
 		ranks[t.anchor] = perms[0]
 		next++
 	}
+	c, _ := lib.Get(canonicalCall(p.cat, first.Call))
 	for _, name := range names {
 		f := fieldByName(fields, name)
 		key, _ := namecase.LookupKey(first.Body, name)
 		perm := perms[next%len(perms)]
-		original := first.Body[key]
+		max, capped := statedNumericMaximum(lib, canonicalCall(p.cat, first.Call), c, name)
+		values := make([]any, len(t.producers))
+		for k := range t.producers {
+			values[k], _ = orderedValue(first.Body[key], f.Kind, perm[k], capped || isQuantityName(name))
+			if n, ok := numericValue(values[k]); capped && ok && n > max {
+				values = nil
+				break
+			}
+		}
+		if values == nil {
+			continue
+		}
 		for k, prod := range t.producers {
-			prod.Body[key], _ = orderedValue(original, f.Name, f.Kind, perm[k])
+			prod.Body[key] = values[k]
 		}
 		ranks[name] = perm
 		next++
@@ -243,7 +255,7 @@ func orderableFields(first *chain.Step, fields []*catalog.Field, anchor string) 
 		if !ok {
 			continue
 		}
-		if _, ok := orderedValue(first.Body[key], f.Name, f.Kind, 0); ok {
+		if _, ok := orderedValue(first.Body[key], f.Kind, 0, false); ok {
 			out = append(out, name)
 		}
 	}
@@ -297,7 +309,7 @@ func fieldByName(fields []*catalog.Field, name string) *catalog.Field {
 	return nil
 }
 
-func orderedValue(v any, name, kind string, rank int) (any, bool) {
+func orderedValue(v any, kind string, rank int, small bool) (any, bool) {
 	marker := string(rune('a' + rank))
 	if chain.IsNumericKind(kind) {
 		base := int64(0)
@@ -315,7 +327,7 @@ func orderedValue(v any, name, kind string, rank int) (any, bool) {
 		default:
 			return v, false
 		}
-		return strconv.FormatInt(spreadValue(base, rank, isQuantityName(name)), 10), true
+		return strconv.FormatInt(spreadValue(base, rank, small), 10), true
 	}
 	text, ok := v.(string)
 	if !ok || text == "" || wholeReference(text) {

@@ -3,6 +3,7 @@ package contract_test
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -24,12 +25,15 @@ rpcs:
         status: draft
     shrt.flat.v1.ScheduleService/OpenSlot:
         summary: opens a slot for a doctor
-        required: [doctor_id, starts_at]
+        required: [doctor_id, starts_at, capacity]
         fields:
             doctor_id:
                 from: shrt.flat.v1.ScheduleService/CreateDoctor->doctor_id
             starts_at:
                 value: ${nowunix+172800}
+            capacity:
+                value: "3"
+                note: at least 1, at most 20
         exports:
             slot_id: the slot opened
         status: draft
@@ -96,5 +100,27 @@ func TestPlanForAListDoesNotCopyAFlatProducerThatActsOnARecordTheListDoesNotName
 			t.Fatalf("Book answers booking_id flat but books open_slot, which ListBookings does not name, so a copy of it "+
 				"would book the same slot again; got %s:\n%s", st.ID, strings.Join(p.Notes, "\n"))
 		}
+	}
+}
+
+func TestPlanForAListKeepsTheFixturesItVariesWithinTheirStatedMaximum(t *testing.T) {
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/ListSlots", libraryFrom(t, flatSlotsOverlay), catalogtest.Flat(), "list")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, st := range p.Chain.Steps {
+		if st.Call != "shrt.flat.v1.ScheduleService/OpenSlot" {
+			continue
+		}
+		n, err := strconv.Atoi(fmt.Sprint(st.Body["capacity"]))
+		if err != nil || n < 1 || n > 20 {
+			t.Fatalf("%s opens a slot with capacity %v, outside the 1..20 its contract states, so the fixture is refused "+
+				"before the list is ever read", st.ID, st.Body["capacity"])
+		}
+		seen[fmt.Sprint(n)] = true
+	}
+	if len(seen) < 3 {
+		t.Fatalf("the fixtures must still differ in capacity, so an order by it is told apart from creation order: %v", seen)
 	}
 }

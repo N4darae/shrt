@@ -72,7 +72,7 @@ func (p *Plan) probeListCaps(lib *Library, isTarget func(*chain.Step) bool) {
 		if want > largestPlannedLimit || len(members) >= want {
 			continue
 		}
-		p.addListCap(st, list.Name, itemID, first, members, want, stated)
+		p.addListCap(lib, st, list.Name, itemID, first, members, want, stated)
 	}
 }
 
@@ -103,7 +103,7 @@ func listedMembers(st *chain.Step, listPath string) ([][2]string, string) {
 	return out, itemID
 }
 
-func (p *Plan) addListCap(st *chain.Step, listPath, itemID string, first *chain.Step, members [][2]string, want int, stated bool) {
+func (p *Plan) addListCap(lib *Library, st *chain.Step, listPath, itemID string, first *chain.Step, members [][2]string, want int, stated bool) {
 	var fields []*catalog.Field
 	if pm, err := p.cat.Lookup(first.Call); err == nil {
 		fields = catalog.DescribeMessage(pm.Input()).Fields
@@ -121,6 +121,7 @@ func (p *Plan) addListCap(st *chain.Step, listPath, itemID string, first *chain.
 		clone.Export = nil
 		suffix := strings.TrimPrefix(id, first.ID+"_")
 		distinctProducerAt(clone.Body, fields, suffix, n-1)
+		p.keepUnderMaximum(lib, clone.Body, first, fields, n-1)
 		for key, prefix := range prefixes {
 			if v, _ := clone.Body[key].(string); !strings.HasPrefix(v, prefix) {
 				clone.Body[key] = fmt.Sprint(first.Body[key]) + "-" + suffix
@@ -198,4 +199,19 @@ func rangeOf(ids []string) string {
 		return ids[0]
 	}
 	return ids[0] + ".." + ids[len(ids)-1]
+}
+
+func (p *Plan) keepUnderMaximum(lib *Library, body map[string]any, first *chain.Step, fields []*catalog.Field, rank int) {
+	rpc := canonicalCall(p.cat, first.Call)
+	c, _ := lib.Get(rpc)
+	for _, f := range fields {
+		key, sent := namecase.LookupKey(body, f.Name)
+		n, numeric := numericValue(body[key])
+		max, capped := statedNumericMaximum(lib, rpc, c, f.Name)
+		if !sent || !numeric || !capped || n <= max {
+			continue
+		}
+		base, _ := numericValue(first.Body[key])
+		body[key] = strconv.FormatInt(min(base+int64(rank), max), 10)
+	}
 }
