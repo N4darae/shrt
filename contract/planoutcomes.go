@@ -312,7 +312,7 @@ func (p *Plan) exportedFieldExpectations(st *chain.Step, m *catalog.Method, c *R
 		if f == nil || f.Repeated || f.MapKey != "" {
 			continue
 		}
-		if f.Kind == "enum" || f.Kind == "string" && (ownEntityID(m, f.Name) || p.readLater(st, f.Name)) {
+		if f.Kind == "enum" || f.Kind == "string" && (ownEntityID(m, f.Name) || summaryCreates(c, f.Name) || p.readLater(st, f.Name)) {
 			out = append(out, chain.Expectation{Path: f.Name, NotEmpty: true})
 		}
 	}
@@ -343,6 +343,32 @@ func (p *Plan) readLater(st *chain.Step, field string) bool {
 		}
 	}
 	return false
+}
+
+var conditionalClause = regexp.MustCompile(`(?i)\b(?:if|when|whenever|unless|only|may|might|optionally)\b`)
+
+func summaryCreates(c *RPCContract, field string) bool {
+	if c == nil || !IsEntityIDField(field) {
+		return false
+	}
+	words := namecase.Words(field)
+	if len(words) < 2 || words[len(words)-1] != "id" {
+		return false
+	}
+	noun := strings.Join(words[:len(words)-1], `\s+`)
+	creates := regexp.MustCompile(`(?i)\bcreat(?:e|es|ing)\s+(?:a|an|one|the|its|new)\s+(?:new\s+)?` + noun + `\b`)
+	loc := creates.FindStringIndex(c.Summary)
+	if loc == nil {
+		return false
+	}
+	start := strings.LastIndexAny(c.Summary[:loc[0]], ".;") + 1
+	end := loc[1]
+	if i := strings.IndexAny(c.Summary[end:], ".;"); i >= 0 {
+		end += i
+	} else {
+		end = len(c.Summary)
+	}
+	return !conditionalClause.MatchString(c.Summary[start:end])
 }
 
 func ownEntityID(m *catalog.Method, field string) bool {
