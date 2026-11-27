@@ -432,7 +432,7 @@ func (p *Plan) filterByState(lib *Library, t *listTarget) {
 	}
 	creation := false
 	if c, ok := lib.Get(canonicalCall(p.cat, t.step.Call)); ok {
-		key, desc, stated := stateOrder(c, t.listPath)
+		key, desc, stated := stateOrder(c, t)
 		creation = stated && !desc && creationWord.MatchString(key)
 	}
 	moveIDs := []string{}

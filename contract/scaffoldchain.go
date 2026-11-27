@@ -404,7 +404,7 @@ func (p *Plan) assertListed(c *RPCContract, st *chain.Step, m *catalog.Method, s
 			return
 		}
 	}
-	key, desc, stated := stateOrder(c, t.listPath)
+	key, desc, stated := stateOrder(c, t)
 	positional := stated && !desc && creationWord.MatchString(key)
 	for i, prod := range t.producers {
 		id := t.idRef(prod)

@@ -207,3 +207,26 @@ func TestPlanForAListNamesTheOtherParentByTheFilterNotByItsCreatingStep(t *testi
 		}
 	}
 }
+
+func TestPlanForAListInTheOrderOfItsProducersActionAssertsCreationOrder(t *testing.T) {
+	overlay := strings.Replace(flatSlotsOverlay, "summary: lists the bookings of one doctor's slots", "summary: lists the bookings of one doctor's slots in booking order", 1)
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/ListBookings", libraryFrom(t, overlay), catalogtest.Flat(), "list")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, ok := p.Chain.Step("list_bookings")
+	if !ok {
+		t.Fatalf("no list_bookings step: %+v", p.Chain.Steps)
+	}
+	got := map[string]string{}
+	for _, e := range list.Expect {
+		got[e.Path] = fmt.Sprint(e.Equals)
+	}
+	for i, id := range []string{"book", "book_2", "book_3"} {
+		path := fmt.Sprintf("bookings.%d.booking_id", i)
+		if want := "${" + id + ".booking_id}"; got[path] != want {
+			t.Fatalf("Book makes the bookings, so \"in booking order\" is the order they were made: %s must equal %s, got %q\n%s",
+				path, want, got[path], strings.Join(p.Notes, "\n"))
+		}
+	}
+}
