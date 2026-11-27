@@ -1689,6 +1689,7 @@ func unapprovedLine(chains []*gateChain) string {
 		return ""
 	}
 	return fmt.Sprintf("no safe spot: %d of %d chain(s) (%s), so the gate checked only what they assert and compared "+
-		"no other field with an approved run: propose them (shrt confirm -all) and have a person approve them",
+		"no other field with an approved run: propose them (shrt confirm -all) and have a person approve them; until then "+
+		"shrt diff -all shows what changed since each one's previous run",
 		len(names), len(chains), strings.Join(clip(names, 4), ", "))
 }
