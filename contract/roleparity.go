@@ -70,7 +70,7 @@ func (p *Plan) probeRoleParity(lib *Library, isTarget func(*chain.Step) bool) {
 		return
 	}
 	for _, st := range append([]*chain.Step{}, p.Chain.Steps...) {
-		if !isTarget(st) || p.isLogin(st.Call) || st.SkipAuth {
+		if !isTarget(st) || p.sendsNoToken(st.Call) || st.SkipAuth {
 			continue
 		}
 		c, ok := lib.Get(st.Call)

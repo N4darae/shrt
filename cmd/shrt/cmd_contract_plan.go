@@ -10,6 +10,7 @@ import (
 
 	"github.com/N4darae/shrt/config"
 	"github.com/N4darae/shrt/contract"
+	"github.com/N4darae/shrt/runner"
 )
 
 func contractPlan(args []string) error {
@@ -283,6 +284,11 @@ func planOptions(e *env) contract.PlanOptions {
 		opts.Logins = append(opts.Logins, name)
 	}
 	sort.Strings(opts.Logins)
+	if e.cfg.Auth != nil && e.cat != nil {
+		if skip, err := runner.CallMatcher(e.cfg.Auth.SkipCalls, e.cat); err == nil && skip != nil {
+			opts.SkipAuth = func(call string) bool { return skip("/" + call) }
+		}
+	}
 	profiles := []*config.Auth{e.cfg.Auth}
 	for _, name := range opts.Profiles {
 		if e.cfg.Auth != nil {

@@ -74,13 +74,17 @@ func (p *Plan) isLogin(call string) bool {
 	return false
 }
 
+func (p *Plan) sendsNoToken(call string) bool {
+	return p.isLogin(call) || p.opts.SkipAuth != nil && p.opts.SkipAuth(canonicalCall(p.cat, call))
+}
+
 func (p *Plan) probeDenials(lib *Library, isTarget func(*chain.Step) bool) {
 	if !p.opts.Auth {
 		return
 	}
 	tokenDone := map[string]bool{}
 	for _, st := range append([]*chain.Step{}, p.Chain.Steps...) {
-		if !isTarget(st) || p.isLogin(st.Call) || st.SkipAuth {
+		if !isTarget(st) || p.sendsNoToken(st.Call) || st.SkipAuth {
 			continue
 		}
 		m, err := p.cat.Lookup(st.Call)

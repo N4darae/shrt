@@ -191,6 +191,10 @@ func authSpec(profile string, auth *config.Auth, cat *catalog.Catalog) (*transpo
 	}, nil
 }
 
+func CallMatcher(patterns []string, cat *catalog.Catalog) (func(string) bool, error) {
+	return matcher(patterns, cat)
+}
+
 func matcher(patterns []string, cat *catalog.Catalog) (func(string) bool, error) {
 	if len(patterns) == 0 {
 		return nil, nil

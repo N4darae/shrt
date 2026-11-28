@@ -52,6 +52,7 @@ type PlanOptions struct {
 
 	ProfileBodies map[string]map[string]any
 	Redact        []string
+	SkipAuth      func(call string) bool
 }
 
 type pendingChecks struct {
