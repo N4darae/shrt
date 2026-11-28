@@ -41,6 +41,7 @@ type Plan struct {
 	middles  map[*chain.Step]string
 	gaps     map[string]string
 	met      map[[2]string]bool
+	moved    map[string]bool
 }
 
 type PlanOptions struct {

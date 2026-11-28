@@ -253,6 +253,10 @@ func (p *Plan) addStateRefusal(lib *Library, st *chain.Step, m *catalog.Method, 
 	refused.Expect = refusalOf(m, f)
 	refused.Description = fmt.Sprintf("on %s already %s: refused with %s (%s), and nothing it would have changed moves.",
 		withArticle(e.carrier), short[move.value], f.Label(), strings.TrimSpace(f.When))
+	if p.moved == nil {
+		p.moved = map[string]bool{}
+	}
+	p.moved[fixture.ID] = true
 	p.Chain.Steps = append(p.Chain.Steps, fixture, moved)
 	p.Chain.Steps = append(p.Chain.Steps, p.guardUnchanged(lib, []*chain.Step{refused}, refused.ID)...)
 	p.note("step %s: its contract declares %s for %s in %s, so %s moves a fresh %s there with %s and %s expects exactly "+

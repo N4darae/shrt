@@ -124,3 +124,32 @@ func TestPlanRefusesTheFirstOfTheNamedStatesItCanReach(t *testing.T) {
 			"the plan must probe Attend on a cancelled booking:\n%s", strings.Join(p.Notes, "\n"))
 	}
 }
+
+func TestPlanDoesNotPrepareARecordItMovedIntoTheStateTheTargetMustRefuse(t *testing.T) {
+	path, ok := chain.EnvelopePath(), chain.EnvelopeOK()
+	contract.ApplyConventions(nil, "result.code", "SUCCESS")
+	t.Cleanup(func() { contract.ApplyConventions(nil, path, ok) })
+	overlay := strings.Replace(flatStatesOverlay, `        summary: records that the patient came to a BOOKED booking
+        required: [booking_id]`, `        summary: records that the patient came to a BOOKED booking
+        required: [booking_id]
+        needs: [shrt.flat.v1.ScheduleService/Confirm]`, 1)
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/Attend", libraryFrom(t, overlay), catalogtest.Flat(), "attend")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture := ""
+	for _, st := range p.Chain.Steps {
+		if st.Call == "shrt.flat.v1.ScheduleService/Cancel" {
+			fixture = strings.TrimSuffix(strings.TrimPrefix(fmt.Sprint(st.Body["booking_id"]), "${"), ".booking_id}")
+		}
+	}
+	if fixture == "" {
+		t.Fatalf("no Cancel step moves a booking to CANCELLED:\n%s", strings.Join(p.Notes, "\n"))
+	}
+	for _, st := range p.Chain.Steps {
+		if st.Call == "shrt.flat.v1.ScheduleService/Confirm" && strings.Contains(fmt.Sprint(st.Body), "${"+fixture+".") {
+			t.Fatalf("%s confirms %s, the booking cancelled so Attend is refused on it: Attend needs Confirm, but a "+
+				"booking prepared for it is no longer in the state the probe is about", st.ID, fixture)
+		}
+	}
+}

@@ -38,7 +38,7 @@ func (p *Plan) satisfyOneNeed(lib *Library) bool {
 			}
 			for _, x := range p.touchedEntities(st) {
 				field, path := entityField(p.cat, nc, x)
-				if field == "" || p.needMetBefore(i, needRPC, x.ID) {
+				if field == "" || p.needMetBefore(i, needRPC, x.ID) || p.moved[x.ID] && isRefusalStep(st) {
 					continue
 				}
 				added := p.needStep(lib, nm, field, path, x, st)
