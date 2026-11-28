@@ -117,20 +117,49 @@ func (p *Plan) flatEntityStates(lib *Library, st *chain.Step, c *RPCContract) []
 }
 
 func failureState(f Failure, values []string, short map[string]string) string {
+	if states := failureStates(f, values, short); len(states) > 0 {
+		return states[0]
+	}
+	return ""
+}
+
+func failureStates(f Failure, values []string, short map[string]string) []string {
+	out := []string{}
 	for _, v := range values {
 		re := regexp.MustCompile(`(?i)\b(?:` + regexp.QuoteMeta(short[v]) + `|` + regexp.QuoteMeta(v) + `)\b`)
 		if re.MatchString(f.When) {
-			return v
+			out = append(out, v)
 		}
+	}
+	if len(out) > 0 {
+		return out
 	}
 	words := strings.ToLower(strings.Join(namecase.Words(f.Reason), " "))
 	for _, v := range values {
 		re := regexp.MustCompile(`\b` + regexp.QuoteMeta(strings.ToLower(short[v])) + `\b`)
 		if words != "" && re.MatchString(words) {
-			return v
+			out = append(out, v)
 		}
 	}
-	return ""
+	return out
+}
+
+func moveTo(transitions []transition, states []string, initial string) (*transition, string) {
+	first := ""
+	for _, state := range states {
+		if state == initial {
+			continue
+		}
+		if first == "" {
+			first = state
+		}
+		for i := range transitions {
+			if transitions[i].value == state {
+				return &transitions[i], state
+			}
+		}
+	}
+	return nil, first
 }
 
 func probeable(f Failure) bool {
@@ -162,8 +191,8 @@ func (p *Plan) probeStateRefusals(lib *Library, isTarget func(*chain.Step) bool)
 				if !probeable(f) {
 					continue
 				}
-				state := failureState(f, values, short)
-				if state == "" || state == initial {
+				states := failureStates(f, values, short)
+				if len(states) == 0 || len(states) == 1 && states[0] == initial {
 					continue
 				}
 				if transitions == nil {
@@ -173,12 +202,7 @@ func (p *Plan) probeStateRefusals(lib *Library, isTarget func(*chain.Step) bool)
 					}
 					transitions, _ = p.transitionsFor(lib, t, e.producer, values, short, initial)
 				}
-				var move *transition
-				for i := range transitions {
-					if transitions[i].value == state {
-						move = &transitions[i]
-					}
-				}
+				move, state := moveTo(transitions, states, initial)
 				if move == nil {
 					p.note("step %s: its contract declares %s for %s in %s, but no write rpc in the contracts says it moves "+
 						"%s there (a summary or export naming %s), so no fixture is put in that state to probe it",

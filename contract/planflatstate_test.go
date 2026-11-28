@@ -108,3 +108,19 @@ func TestPlanDoesNotTakeAWriteThatAnswersNoStatusForAMove(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanRefusesTheFirstOfTheNamedStatesItCanReach(t *testing.T) {
+	path, ok := chain.EnvelopePath(), chain.EnvelopeOK()
+	contract.ApplyConventions(nil, "result.code", "SUCCESS")
+	t.Cleanup(func() { contract.ApplyConventions(nil, path, ok) })
+	overlay := strings.Replace(flatStatesOverlay, "when: the booking is BOOKING_STATUS_CANCELLED",
+		"when: the booking is BOOKING_STATUS_BOOKED or BOOKING_STATUS_CANCELLED", 1)
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/Attend", libraryFrom(t, overlay), catalogtest.Flat(), "attend")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := p.Chain.Step("attend_when_cancelled"); !ok {
+		t.Fatalf("INVALID_STATE names BOOKED, which no write moves a booking to, and CANCELLED, which Cancel does, so "+
+			"the plan must probe Attend on a cancelled booking:\n%s", strings.Join(p.Notes, "\n"))
+	}
+}
