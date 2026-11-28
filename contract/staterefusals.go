@@ -85,6 +85,9 @@ func (p *Plan) flatEntityStates(lib *Library, st *chain.Step, c *RPCContract) []
 			continue
 		}
 		text, _ := st.Body[key].(string)
+		if one, ok := st.Body[key].([]any); ok && len(one) == 1 {
+			text, _ = one[0].(string)
+		}
 		src, isRef := refSource(text)
 		if !isRef {
 			continue
@@ -249,7 +252,11 @@ func (p *Plan) addStateRefusal(lib *Library, st *chain.Step, m *catalog.Method, 
 	if !chain.IsReadOnlyCall(st.Call) {
 		p.freshen(lib, refused)
 	}
-	setBodyPath(refused.Body, e.field, fixtureID)
+	if _, list := st.Body[e.field].([]any); list {
+		setBodyPath(refused.Body, e.field, []any{fixtureID})
+	} else {
+		setBodyPath(refused.Body, e.field, fixtureID)
+	}
 	refused.Expect = refusalOf(m, f)
 	refused.Description = fmt.Sprintf("on %s already %s: refused with %s (%s), and nothing it would have changed moves.",
 		withArticle(e.carrier), short[move.value], f.Label(), strings.TrimSpace(f.When))

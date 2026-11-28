@@ -2,6 +2,9 @@ package contract
 
 import (
 	"fmt"
+	"regexp"
+	"sort"
+	"strings"
 
 	"github.com/N4darae/shrt/catalog"
 	"github.com/N4darae/shrt/chain"
@@ -17,20 +20,26 @@ func (p *Plan) assertRestores(lib *Library) {
 		if !ok {
 			continue
 		}
-		for _, field := range sortedRuleKeys(c.Effects) {
-			e := c.Effects[field]
+		effects, src := c.Effects, canonicalCall(p.cat, st.Call)
+		if len(effects) == 0 {
+			if rpc, ac := p.actsAs(lib, st.Call, c); ac != nil {
+				effects, src = ac.Effects, rpc
+			}
+		}
+		for _, field := range sortedRuleKeys(effects) {
+			e := effects[field]
 			if e == nil || e.Restore == "" || p.met[[2]string{st.Call, field}] {
 				continue
 			}
-			if p.assertRestore(lib, st, c, field, e.Restore) {
+			if p.assertRestore(lib, st, c, src, field, e.Restore) {
 				p.met[[2]string{st.Call, field}] = true
 			}
 		}
 	}
 }
 
-func (p *Plan) assertRestore(lib *Library, st *chain.Step, c *RPCContract, field, restore string) bool {
-	record, state, noun := p.restoredRecord(lib, st, c, restore)
+func (p *Plan) assertRestore(lib *Library, st *chain.Step, c *RPCContract, src, field, restore string) bool {
+	record, state, noun := p.restoredRecord(lib, st, c, src, restore)
 	if record == nil {
 		return false
 	}
@@ -72,8 +81,12 @@ func (p *Plan) assertRestore(lib *Library, st *chain.Step, c *RPCContract, field
 	after.Description = fmt.Sprintf("the %s after %s has its %s back as read in %s, since the contract says %s gives back what %s took.",
 		level.carrier, st.ID, name, before.ID, shortRPC(st.Call), record.ID)
 	p.insertAfter(st.ID, after)
-	p.note("step %s: its contract says effects: {%s: {restore: %s}}, and the %s %s made is %s when it runs, so %s reads %s before %s took from it "+
-		"and %s asserts it is back after %s: a %s that keeps what was taken fails", st.ID, field, restore, noun, record.ID, state,
+	whose := "its contract says"
+	if src != canonicalCall(p.cat, st.Call) {
+		whose = fmt.Sprintf("its contract says it acts as %s, whose contract says", shortRPC(src))
+	}
+	p.note("step %s: %s effects: {%s: {restore: %s}}, and the %s %s made is %s when it runs, so %s reads %s before %s took from it "+
+		"and %s asserts it is back after %s: a %s that keeps what was taken fails", st.ID, whose, field, restore, noun, record.ID, state,
 		before.ID, path, record.ID, after.ID, st.ID, shortRPC(st.Call))
 	return true
 }
@@ -86,7 +99,7 @@ func (p *Plan) levelRead(en entityRead, id string) *chain.Step {
 	return read
 }
 
-func (p *Plan) restoredRecord(lib *Library, st *chain.Step, c *RPCContract, restore string) (*chain.Step, string, string) {
+func (p *Plan) restoredRecord(lib *Library, st *chain.Step, c *RPCContract, src, restore string) (*chain.Step, string, string) {
 	for _, e := range append(p.entityStates(lib, st, c), p.flatEntityStates(lib, st, c)...) {
 		values := e.state.EnumValues[1:]
 		short := enumShort(e.state.EnumValues)
@@ -100,7 +113,7 @@ func (p *Plan) restoredRecord(lib *Library, st *chain.Step, c *RPCContract, rest
 			continue
 		}
 		refused := map[string]bool{}
-		for _, f := range lib.AllFailures(st.Call) {
+		for _, f := range lib.AllFailures(src) {
 			if probeable(f) {
 				for _, v := range failureStates(f, values, short) {
 					refused[v] = true
@@ -120,4 +133,35 @@ func (p *Plan) restoredRecord(lib *Library, st *chain.Step, c *RPCContract, rest
 		}
 	}
 	return nil, "", ""
+}
+
+var actsAsText = regexp.MustCompile(`\bas\s+([A-Z][A-Za-z0-9]*)\s+(?:would|does)\b`)
+
+func (p *Plan) actsAs(lib *Library, rpc string, c *RPCContract) (string, *RPCContract) {
+	m := actsAsText.FindStringSubmatch(c.Summary)
+	if m == nil {
+		return "", nil
+	}
+	own := canonicalCall(p.cat, rpc)
+	service := own[:strings.LastIndex(own, "/")+1]
+	rpcs := lib.RPCs()
+	sort.Strings(rpcs)
+	found := ""
+	for _, r := range rpcs {
+		full := canonicalCall(p.cat, r)
+		if shortRPC(full) != m[1] || full == own {
+			continue
+		}
+		if found == "" || strings.HasPrefix(full, service) {
+			found = full
+		}
+	}
+	if found == "" {
+		return "", nil
+	}
+	ac, ok := lib.Get(found)
+	if !ok {
+		return "", nil
+	}
+	return found, ac
 }

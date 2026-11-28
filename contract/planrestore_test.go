@@ -84,3 +84,65 @@ func TestPlanDoesNotAssertARestoreWhenTheRecordMayBeInAnotherState(t *testing.T)
 		t.Fatalf("nothing says the booking is BOOKED when cancel runs, so its restore cannot be asserted")
 	}
 }
+
+func TestPlanAssertsTheRestoreOfTheRpcABatchActsAs(t *testing.T) {
+	path, ok := chain.EnvelopePath(), chain.EnvelopeOK()
+	contract.ApplyConventions(nil, "result.code", "SUCCESS")
+	t.Cleanup(func() { contract.ApplyConventions(nil, path, ok) })
+	overlay := restoreOverlay() + `    shrt.flat.v1.ScheduleService/CancelMany:
+        summary: cancels several bookings, each exactly as Cancel would
+        required: [booking_ids]
+        fields:
+            booking_ids:
+                from: shrt.flat.v1.ScheduleService/Book->booking_id
+        status: draft
+`
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/CancelMany", libraryFrom(t, overlay), catalogtest.Flat(), "many")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, found := p.Chain.Step("get_slot_after_cancel_many")
+	if !found {
+		ids := []string{}
+		for _, st := range p.Chain.Steps {
+			ids = append(ids, st.ID)
+		}
+		t.Fatalf("CancelMany cancels each booking as Cancel would, and Cancel gives places_left back, so the slot must be "+
+			"read back after it: %v\n%s", ids, strings.Join(p.Notes, "\n"))
+	}
+	found = false
+	for _, e := range read.Expect {
+		found = found || e.Path == "slot.places_left" && fmt.Sprint(e.Equals) == "${get_slot_before_book.slot.places_left}"
+	}
+	if !found {
+		t.Fatalf("get_slot_after_cancel_many must assert places_left is back: %+v", read.Expect)
+	}
+}
+
+func TestPlanRefusesABatchInAStateWithTheRecordStillInAList(t *testing.T) {
+	path, ok := chain.EnvelopePath(), chain.EnvelopeOK()
+	contract.ApplyConventions(nil, "result.code", "SUCCESS")
+	t.Cleanup(func() { contract.ApplyConventions(nil, path, ok) })
+	overlay := restoreOverlay() + `    shrt.flat.v1.ScheduleService/CancelMany:
+        summary: cancels several bookings
+        required: [booking_ids]
+        fields:
+            booking_ids:
+                from: shrt.flat.v1.ScheduleService/Book->booking_id
+        failures:
+            - reason: INVALID_STATE
+              when: a booking is BOOKING_STATUS_CANCELLED
+        status: draft
+`
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/CancelMany", libraryFrom(t, overlay), catalogtest.Flat(), "many")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, found := p.Chain.Step("cancel_many_when_cancelled")
+	if !found {
+		t.Fatalf("no state refusal planned:\n%s", strings.Join(p.Notes, "\n"))
+	}
+	if ids, list := st.Body["booking_ids"].([]any); !list || len(ids) != 1 {
+		t.Fatalf("booking_ids is repeated, so the refused batch sends the cancelled booking in a list: %#v", st.Body["booking_ids"])
+	}
+}
