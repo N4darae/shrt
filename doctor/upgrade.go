@@ -14,6 +14,7 @@ import (
 	"github.com/N4darae/shrt/config"
 	"github.com/N4darae/shrt/runner"
 	"github.com/N4darae/shrt/store"
+	"github.com/N4darae/shrt/transport"
 )
 
 const CheckUpgrade = "upgrade"
@@ -276,7 +277,7 @@ func spotLacksPrincipal(spot *store.SafeSpot) bool {
 			continue
 		}
 		switch st.AuthProfile {
-		case "", "none", "invalid":
+		case "", "none", "invalid", transport.StepTokenProfile:
 			continue
 		}
 		return true

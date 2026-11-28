@@ -10,6 +10,7 @@ import (
 	"github.com/N4darae/shrt/doctor"
 	"github.com/N4darae/shrt/runner"
 	"github.com/N4darae/shrt/store"
+	"github.com/N4darae/shrt/transport"
 )
 
 func findAll(r *doctor.Report, check string) []doctor.Finding {
@@ -87,6 +88,28 @@ func TestDoctorReportsNoPreUpgradeArtefactsInAFreshRepo(t *testing.T) {
 	for _, f := range findAll(r, doctor.CheckUpgrade) {
 		if f.Level != doctor.LevelOK {
 			t.Fatalf("a fresh repo has nothing from before the upgrade:\n%s", r.Text(true))
+		}
+	}
+}
+
+func TestDoctorDoesNotAskForAPrincipalOnAStepThatSendsTheChainsOwnToken(t *testing.T) {
+	cfg := repo(t)
+	s := store.New(cfg.Abs(cfg.Paths.Runs), cfg.Abs(cfg.Paths.SafeSpots))
+	spot := &store.SafeSpot{Chain: "own", RunID: "20260101T000000Z-00000002", Target: cfg.Target.BaseURL, Steps: []*runner.StepRecord{
+		{Index: 1, ID: "login", Call: "X/Login", AuthProfile: "default", AuthPrincipal: "sha256:abcd", Status: runner.StatusPassed},
+		{Index: 2, ID: "mine", Call: "X/Mine", AuthProfile: transport.StepTokenProfile, Status: runner.StatusPassed},
+	}}
+	spot.Digest = spot.ComputeDigest()
+	raw, err := json.Marshal(spot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, s.SafeSpotPath("own"), string(raw))
+	r := run(t, cfg, options())
+	for _, f := range findAll(r, doctor.CheckUpgrade) {
+		if strings.Contains(f.Detail, "no auth_principal") {
+			t.Fatalf("step mine sends a token the chain itself got (auth_token), which no profile logged in for, so there is "+
+				"no principal to record and superseding cannot clear the warning: %s", f.Detail)
 		}
 	}
 }
