@@ -190,6 +190,7 @@ func runSidecar(e *env, c *chain.Chain, rec *runner.Record, drift []diff.Change,
 	if ref != nil && !rec.Passed() {
 		since = diff.CompareRunsSkipping(ref, rec, currentVolatile(e, rec.Chain), requestFixtures(c)).Changes
 		a.was = wasOr(a.was, since)
+		a = resizedSince(a, since)
 	}
 	for _, st := range rec.Steps {
 		if st == nil || st.Status == runner.StatusSkipped {
@@ -467,6 +468,32 @@ func listUnder(lists []string, path string) string {
 		}
 	}
 	return ""
+}
+
+func resizedSince(a attribution, since []diff.Change) attribution {
+	lists := map[string][]string{}
+	for _, ch := range since {
+		if ch.Kind == diff.KindLength || ch.Kind == diff.KindMembership {
+			lists[ch.Step] = append(lists[ch.Step], ch.Path)
+		}
+	}
+	if len(lists) == 0 {
+		return a
+	}
+	reordered, resized := a.reordered, a.resized
+	a.reordered = func(step, path string) bool {
+		return listUnder(lists[step], path) == "" && reordered != nil && reordered(step, path)
+	}
+	a.resized = func(step, path string) string {
+		if l := listUnder(lists[step], path); l != "" {
+			return l
+		}
+		if resized == nil {
+			return ""
+		}
+		return resized(step, path)
+	}
+	return a
 }
 
 func verifyAttribution(e *env, rec *runner.Record, report *diff.Report) attribution {
