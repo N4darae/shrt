@@ -112,6 +112,12 @@ func (p *Plan) probeDenials(lib *Library, isTarget func(*chain.Step) bool) {
 				said = append(said, fmt.Sprintf("%s calls it as profile %s, assumed not to hold %s (its name is not the role's)", probe.ID, prof, roles))
 			}
 		}
+		for _, prof := range p.opts.Profiles {
+			if probe, why := p.anotherOwnerProbe(lib, st, m, prof); probe != nil {
+				group = append(group, probe)
+				said = append(said, why)
+			}
+		}
 		if rpc := canonicalCall(p.cat, st.Call); !tokenDone[rpc] {
 			tokenDone[rpc] = true
 			expect := []chain.Expectation{{Path: "transport.code", Equals: "unauthenticated"}}
@@ -153,4 +159,46 @@ func (p *Plan) probeCopy(lib *Library, st *chain.Step, suffix string) *chain.Ste
 		p.freshen(lib, probe)
 	}
 	return probe
+}
+
+func (p *Plan) anotherOwnerProbe(lib *Library, st *chain.Step, m *catalog.Method, prof string) (*chain.Step, string) {
+	if prof == st.Auth || prof == invalidProfile || prof == "default" || m.ServerStreaming {
+		return nil, ""
+	}
+	words := namecase.Words(prof)
+	if len(words) == 0 {
+		return nil, ""
+	}
+	who := regexp.QuoteMeta(strings.Join(words, " "))
+	owned := regexp.MustCompile(`(?i)\ban?\s+` + who + `\b.*\banother\s+` + who + `\b`)
+	var refusal *Failure
+	for _, f := range lib.AllFailures(st.Call) {
+		if probeable(f) && owned.MatchString(f.When) {
+			refusal = &f
+			break
+		}
+	}
+	if refusal == nil {
+		return nil, ""
+	}
+	for _, s := range p.Chain.Steps {
+		if s.Auth == prof {
+			return nil, ""
+		}
+	}
+	owner := ""
+	for _, x := range p.touchedEntities(st) {
+		if xm, err := p.cat.Lookup(x.Call); err == nil && answersID(xm, strings.Join(words, "_")+"_id") {
+			owner = x.ID
+		}
+	}
+	if owner == "" {
+		return nil, ""
+	}
+	probe := p.probeCopy(lib, st, "as_another_"+strings.Join(words, "_"))
+	probe.Auth = prof
+	probe.Expect = refusalFor(m, *refusal)
+	probe.Description = fmt.Sprintf("as profile %s, on what belongs to %s, another %s: refused with %s.", prof, owner, strings.Join(words, " "), refusal.Label())
+	return probe, fmt.Sprintf("%s repeats it as profile %s on what belongs to %s, which the plan made, so it is another %s's (%s), expecting %s",
+		probe.ID, prof, owner, strings.Join(words, " "), strings.TrimSpace(refusal.When), refusal.Label())
 }
