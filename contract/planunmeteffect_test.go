@@ -10,12 +10,11 @@ import (
 func TestADeclaredEffectThePlanDoesNotAssertIsAGap(t *testing.T) {
 	cat, _ := shopDemo(t)
 	for _, tc := range []struct {
-		name, from, effect, step, gap string
+		name, from, effect, step, before, gap string
 	}{
-		{"id from the rpc that already confirms", "ConfirmOrder", "{restore: CONFIRMED}", "get_product_after_cancel_order_after_confirmed", ""},
-		{"id from the rpc that creates", "CreateOrder", "{restore: CONFIRMED}", "get_product_after_cancel_order_after_confirmed", ""},
-		{"a state no probe moves it to first", "CreateOrder", "{restore: PENDING}", "",
-			"step cancel_order: no step asserts effects: {qty_on_hand: {restore: PENDING}}, so a CancelOrder that breaks it passes; no probe moves a fresh order to PENDING before cancel_order acts on it: take id_order from: the rpc that creates the order"},
+		{"id from the rpc that already confirms", "ConfirmOrder", "{restore: CONFIRMED}", "get_product_after_cancel_order_after_confirmed", "_before_confirm_order_before_cancel_order_after_confirmed.", ""},
+		{"id from the rpc that creates", "CreateOrder", "{restore: CONFIRMED}", "get_product_after_cancel_order_after_confirmed", "_before_confirm_order_before_cancel_order_after_confirmed.", ""},
+		{"the state the record starts in", "CreateOrder", "{restore: PENDING}", "get_product_after_cancel_order", "get_product_before_create_order.", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			lib := shopDemoEdited(t, func(name, body string) string {
@@ -46,7 +45,7 @@ func TestADeclaredEffectThePlanDoesNotAssertIsAGap(t *testing.T) {
 				t.Fatalf("no step %s reads the stock back", tc.step)
 			}
 			for _, e := range st.Expect {
-				if e.Path == "product.qty_on_hand" && strings.Contains(e.Equals.(string), "_before_confirm_order_before_cancel_order_after_confirmed.") {
+				if e.Path == "product.qty_on_hand" && strings.Contains(e.Equals.(string), tc.before) {
 					return
 				}
 			}

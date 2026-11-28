@@ -184,6 +184,7 @@ func BuildPlanWith(targets []string, lib *Library, cat *catalog.Catalog, name st
 	p.assertStreamEcho()
 	p.grouped("read-back", func() { p.readBackVariants(lib) })
 	p.grouped("read-back", func() { p.assertEffects(lib) })
+	p.grouped("read-back", func() { p.assertRestores(lib) })
 	p.noteUnmetEffects(lib)
 	p.noteReadBack(lib)
 	p.assertTimestamps(lib)
