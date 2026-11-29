@@ -235,7 +235,7 @@ Produced by resolving each form against a fixture scope:
 | `reason` | string |  | The backend's own reason string, verbatim; for a shape or auth failure, a label you choose. |
 | `message` | string |  | The message text, when it is worth pinning. |
 | `field` | string |  | The request field at fault, or the field a uniqueness refusal is about when its reason does not name it. |
-| `when` | string |  | The condition that raises it, written as a condition. `plan` derives probes from it: uniqueness, shortage or limit, a named state, not found, and `invalid_argument` clauses such as empty, zero or negative. |
+| `when` | string |  | The condition that raises it, written as a condition. `plan` derives probes from it: uniqueness, shortage or limit, a named state, a level at 0 (`the slot's remaining_capacity is 0`), another owner (`a patient reads another patient's invoice`), not found, and `invalid_argument` clauses such as empty, zero or negative. |
 | `unreachable` | string |  | Declared but cannot fire, and why; kept out of coverage. E.g. a refusal only a body the proto cannot express would reach. |
 | `scope` | string |  | Only in an overlay's domain-level `failures:`. `all` shares it with every rpc of every domain (declare `unauthenticated` once, in `auth.yaml`). |
 | `pending_deploy` | string |  | Declared, correct, and not yet deployed; carries the commit that will make it reachable. |

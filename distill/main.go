@@ -119,7 +119,7 @@ var notes = map[string]string{
 	"Failure.reason":         "The backend's own reason string, verbatim; for a shape or auth failure, a label you choose.",
 	"Failure.message":        "The message text, when it is worth pinning.",
 	"Failure.field":          "The request field at fault, or the field a uniqueness refusal is about when its reason does not name it.",
-	"Failure.when":           "The condition that raises it, written as a condition. `plan` derives probes from it: uniqueness, shortage or limit, a named state, not found, and `invalid_argument` clauses such as empty, zero or negative.",
+	"Failure.when":           "The condition that raises it, written as a condition. `plan` derives probes from it: uniqueness, shortage or limit, a named state, a level at 0 (`the slot's remaining_capacity is 0`), another owner (`a patient reads another patient's invoice`), not found, and `invalid_argument` clauses such as empty, zero or negative.",
 	"Failure.unreachable":    "Declared but cannot fire, and why; kept out of coverage. E.g. a refusal only a body the proto cannot express would reach.",
 	"Failure.unique":         "How a uniqueness refusal compares values, as data: `{case: ignore, trim: true}`. Wins over the prose.",
 	"UniqueCompare.case":     "`ignore` adds a case variant expecting the refusal; `exact` adds none.",

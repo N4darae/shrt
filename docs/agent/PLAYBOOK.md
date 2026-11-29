@@ -155,12 +155,17 @@ not delete a probe that fails, pin a real defect with `kept_red`, §9):
   (`unique: {case: ignore, trim: true}` states it as data);
 - for a quantity or limit failure: a request just past the limit and one exactly at it, on the first
   and the last item, with reads before and after asserting a refused write changed nothing;
-- a failure whose `when:` names a state, probed from that state; a not-found failure, probed with
+- a failure whose `when:` names a state, probed from that state (a write that answers only an id
+  is read back by it); a level refused at 0 (`the slot's remaining_capacity is 0`), used up from
+  the least value its creating field allows and called once more; a not-found failure, probed with
   an id nothing created; `invalid_argument` clauses in `when:` (empty, zero, negative, missing `@`)
   turned into malformed requests;
-- with auth configured: each target without a token and with `auth: invalid`; a role-gated rpc
-  as each profile not holding the role; an rpc every role may call, repeated as each profile and
-  compared;
+- with auth configured: each target without a token and with `auth: invalid` (not a call in
+  `auth.skip_calls`); a role-gated rpc as each profile not holding the role; an rpc every role may
+  call, repeated as each profile and compared; `a patient reads another patient's invoice`,
+  repeated as profile `patient` on what the plan made for a patient of its own;
+- `effects: {<level>: {restore: <STATE>}}`, the level read before the write that took it and
+  asserted back after the target; a write whose summary says it acts `as <Rpc> would` borrows it;
 - the exact number a target write moves on a record it names, on the write and on a read after it,
   with a read of the record right before it so a read that answers from a stale copy fails, and a
   total over lines, with one line past 2^32, when `effects:` states them (§7);
