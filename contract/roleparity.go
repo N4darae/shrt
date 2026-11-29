@@ -27,6 +27,9 @@ func (p *Plan) parityProfiles(st *chain.Step) []string {
 		if prof == st.Auth || prof == invalidProfile || prof == "default" || containsString(out, prof) {
 			continue
 		}
+		if refusal, _ := p.ownedByAnother(p.lib, st, prof); refusal != nil {
+			continue
+		}
 		out = append(out, prof)
 	}
 	return out

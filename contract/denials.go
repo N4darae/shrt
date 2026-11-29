@@ -166,7 +166,24 @@ func (p *Plan) probeCopy(lib *Library, st *chain.Step, suffix string) *chain.Ste
 }
 
 func (p *Plan) anotherOwnerProbe(lib *Library, st *chain.Step, m *catalog.Method, prof string) (*chain.Step, string) {
-	if prof == st.Auth || prof == invalidProfile || prof == "default" || m.ServerStreaming {
+	if m.ServerStreaming {
+		return nil, ""
+	}
+	refusal, owner := p.ownedByAnother(lib, st, prof)
+	if refusal == nil {
+		return nil, ""
+	}
+	who := strings.Join(namecase.Words(prof), " ")
+	probe := p.probeCopy(lib, st, "as_another_"+strings.Join(namecase.Words(prof), "_"))
+	probe.Auth = prof
+	probe.Expect = refusalFor(m, *refusal)
+	probe.Description = fmt.Sprintf("as profile %s, on what belongs to %s, another %s: refused with %s.", prof, owner, who, refusal.Label())
+	return probe, fmt.Sprintf("%s repeats it as profile %s on what belongs to %s, which the plan made, so it is another %s's (%s), expecting %s",
+		probe.ID, prof, owner, who, strings.TrimSpace(refusal.When), refusal.Label())
+}
+
+func (p *Plan) ownedByAnother(lib *Library, st *chain.Step, prof string) (*Failure, string) {
+	if lib == nil || prof == st.Auth || prof == invalidProfile || prof == "default" {
 		return nil, ""
 	}
 	words := namecase.Words(prof)
@@ -186,25 +203,16 @@ func (p *Plan) anotherOwnerProbe(lib *Library, st *chain.Step, m *catalog.Method
 		return nil, ""
 	}
 	for _, s := range p.Chain.Steps {
-		if s.Auth == prof {
+		if s.Auth == prof && !isRefusalStep(s) {
 			return nil, ""
 		}
 	}
-	owner := ""
 	for _, x := range p.touchedEntities(st) {
 		if xm, err := p.cat.Lookup(x.Call); err == nil && answersID(xm, strings.Join(words, "_")+"_id") {
-			owner = x.ID
+			return refusal, x.ID
 		}
 	}
-	if owner == "" {
-		return nil, ""
-	}
-	probe := p.probeCopy(lib, st, "as_another_"+strings.Join(words, "_"))
-	probe.Auth = prof
-	probe.Expect = refusalFor(m, *refusal)
-	probe.Description = fmt.Sprintf("as profile %s, on what belongs to %s, another %s: refused with %s.", prof, owner, strings.Join(words, " "), refusal.Label())
-	return probe, fmt.Sprintf("%s repeats it as profile %s on what belongs to %s, which the plan made, so it is another %s's (%s), expecting %s",
-		probe.ID, prof, owner, strings.Join(words, " "), strings.TrimSpace(refusal.When), refusal.Label())
+	return nil, ""
 }
 
 var anotherOf = regexp.MustCompile(`(?i)\banother\s+([a-z][a-z_]*)`)

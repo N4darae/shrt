@@ -163,7 +163,8 @@ not delete a probe that fails, pin a real defect with `kept_red`, §9):
 - with auth configured: each target without a token and with `auth: invalid` (not a call in
   `auth.skip_calls`); a role-gated rpc as each profile not holding the role; an rpc every role may
   call, repeated as each profile and compared; `a patient reads another patient's invoice`,
-  repeated as profile `patient` on what the plan made for a patient of its own;
+  repeated as profile `patient` on an invoice the plan made for a patient it registered, never
+  the profile's own record (no plain repeat as that profile is planned then);
 - `effects: {<level>: {restore: <STATE>}}`, the level read before the write that took it and
   asserted back after the target; a write whose summary says it acts `as <Rpc> would` borrows it;
 - the exact number a target write moves on a record it names, on the write and on a read after it,

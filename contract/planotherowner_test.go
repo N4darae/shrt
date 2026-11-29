@@ -60,3 +60,29 @@ func TestPlanCallsAnOwnedRecordAsAnotherOwnerWhenTheContractRefusesIt(t *testing
 		}
 	}
 }
+
+func TestPlanDoesNotRepeatAsAProfileWhatTheContractRefusesThatProfileOnAnothersRecord(t *testing.T) {
+	path, ok := chain.EnvelopePath(), chain.EnvelopeOK()
+	contract.ApplyConventions(nil, "result.code", "SUCCESS")
+	t.Cleanup(func() { contract.ApplyConventions(nil, path, ok) })
+	overlay := strings.Replace(flatStatesOverlay, `        summary: reads one booking with its status
+        required: [booking_id]`, `        summary: reads one booking with its status
+        required: [booking_id]
+        failures:
+            - reason: PERMISSION_DENIED
+              when: a doctor reads another doctor's booking`, 1)
+	p, err := contract.BuildPlanWith([]string{"shrt.flat.v1.ScheduleService/GetBooking"}, libraryFrom(t, overlay), catalogtest.Flat(), "get",
+		contract.PlanOptions{Auth: true, Profiles: []string{"doctor"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, found := p.Chain.Step("get_booking_as_another_doctor"); !found {
+		t.Fatalf("the ownership probe is planned:\n%s", strings.Join(p.Notes, "\n"))
+	}
+	for _, st := range p.Chain.Steps {
+		if st.Auth == "doctor" && st.ID != "get_booking_as_another_doctor" {
+			t.Fatalf("%s runs as doctor on the booking of the doctor the plan made, which the contract refuses, so it cannot "+
+				"also expect the read the default profile gets", st.ID)
+		}
+	}
+}
