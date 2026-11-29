@@ -26,7 +26,7 @@ func restoreOverlay() string {
             - reason: INVALID_STATE
               when: the booking is BOOKING_STATUS_CANCELLED
         effects:
-            places_left: {restore: BOOKING_STATUS_BOOKED}
+            remaining_capacity: {restore: BOOKING_STATUS_BOOKED}
         terminal:
             status: BOOKING_STATUS_CANCELLED after success`, 1)
 }
@@ -45,7 +45,7 @@ func TestPlanAssertsARestoredLevelAgainstItsReadingBeforeTheWriteThatTookIt(t *t
 	}
 	before, after := slices.Index(ids, "get_slot_before_book"), slices.Index(ids, "get_slot_after_cancel")
 	if before < 0 || after < 0 || before > slices.Index(ids, "book") || after < slices.Index(ids, "cancel") {
-		t.Fatalf("Cancel restores places_left from BOOKED, the only state it does not refuse, so the plan reads the slot "+
+		t.Fatalf("Cancel restores remaining_capacity from BOOKED, the only state it does not refuse, so the plan reads the slot "+
 			"before book took a place and again after cancel: %v\n%s", ids, strings.Join(p.Notes, "\n"))
 	}
 	first, _ := p.Chain.Step("get_slot_before_book")
@@ -53,13 +53,13 @@ func TestPlanAssertsARestoredLevelAgainstItsReadingBeforeTheWriteThatTookIt(t *t
 		t.Fatalf("get_slot_before_book must assert the slot it read, or chain lint -strict fails it: %+v", first.Expect)
 	}
 	read, _ := p.Chain.Step("get_slot_after_cancel")
-	want := "${get_slot_before_book.slot.places_left}"
+	want := "${get_slot_before_book.slot.remaining_capacity}"
 	found := false
 	for _, e := range read.Expect {
-		found = found || e.Path == "slot.places_left" && fmt.Sprint(e.Equals) == want
+		found = found || e.Path == "slot.remaining_capacity" && fmt.Sprint(e.Equals) == want
 	}
 	if !found {
-		t.Fatalf("get_slot_after_cancel must assert slot.places_left equals %s: %+v", want, read.Expect)
+		t.Fatalf("get_slot_after_cancel must assert slot.remaining_capacity equals %s: %+v", want, read.Expect)
 	}
 	for _, n := range p.Notes {
 		if strings.Contains(n, "no step asserts effects") {
@@ -107,15 +107,15 @@ func TestPlanAssertsTheRestoreOfTheRpcABatchActsAs(t *testing.T) {
 		for _, st := range p.Chain.Steps {
 			ids = append(ids, st.ID)
 		}
-		t.Fatalf("CancelMany cancels each booking as Cancel would, and Cancel gives places_left back, so the slot must be "+
+		t.Fatalf("CancelMany cancels each booking as Cancel would, and Cancel gives remaining_capacity back, so the slot must be "+
 			"read back after it: %v\n%s", ids, strings.Join(p.Notes, "\n"))
 	}
 	found = false
 	for _, e := range read.Expect {
-		found = found || e.Path == "slot.places_left" && fmt.Sprint(e.Equals) == "${get_slot_before_book.slot.places_left}"
+		found = found || e.Path == "slot.remaining_capacity" && fmt.Sprint(e.Equals) == "${get_slot_before_book.slot.remaining_capacity}"
 	}
 	if !found {
-		t.Fatalf("get_slot_after_cancel_many must assert places_left is back: %+v", read.Expect)
+		t.Fatalf("get_slot_after_cancel_many must assert remaining_capacity is back: %+v", read.Expect)
 	}
 }
 

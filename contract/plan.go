@@ -221,6 +221,7 @@ var probePasses = []probePass{
 	{"unique", "", "F4 F18 F57", "the taken value again, with the other fields changed, in another case", (*Plan).probeUniqueness},
 	{"filter", "", "F26 F43 D3", "fixtures outside the filter, one list per state, one list unfiltered", (*Plan).probeListFilters},
 	{"shortage", "shortage", "F19 D1", "one past the stock on the first and on the last item; nothing moves", (*Plan).probeInsufficiency},
+	{"used up", "full", "R3", "the target until the level it is refused at 0 is used up, then once more", (*Plan).probeExhaustion},
 	{"exact", "exact", "F48", "exactly the stock on hand, expecting success and a level of 0", (*Plan).probeExactStock},
 	{"boundary", "boundary", "F16 F30 F31 F39 F44", "the stated minimum, one below it, a negative and a large value", (*Plan).probeBoundaries},
 	{"wide total", "wide", "F51", "one line whose total passes 2^32", (*Plan).probeWideTotals},

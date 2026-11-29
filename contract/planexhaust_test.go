@@ -1,0 +1,66 @@
+package contract_test
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/N4darae/shrt/catalog/catalogtest"
+	"github.com/N4darae/shrt/chain"
+	"github.com/N4darae/shrt/contract"
+)
+
+func TestPlanUsesUpALevelTheContractRefusesAtZeroAndCallsOnceMore(t *testing.T) {
+	path, ok := chain.EnvelopePath(), chain.EnvelopeOK()
+	contract.ApplyConventions(nil, "result.code", "SUCCESS")
+	t.Cleanup(func() { contract.ApplyConventions(nil, path, ok) })
+	overlay := strings.Replace(flatRestoreOverlay, `        summary: books a slot
+        required: [slot_id]
+        fields:
+            slot_id:
+                from: shrt.flat.v1.ScheduleService/OpenSlot->slot_id`, `        summary: books a slot, which then has one place fewer
+        required: [slot_id]
+        fields:
+            slot_id:
+                from: shrt.flat.v1.ScheduleService/OpenSlot->slot_id
+        failures:
+            - reason: SLOT_FULL
+              when: the slot's remaining_capacity is 0`, 1)
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/Book", libraryFrom(t, overlay), catalogtest.Flat(), "book")
+	if err != nil {
+		t.Fatal(err)
+	}
+	slot, fills, refused := "", 0, ""
+	for _, st := range p.Chain.Steps {
+		if st.Call == "shrt.flat.v1.ScheduleService/OpenSlot" && fmt.Sprint(st.Body["capacity"]) == "1" {
+			slot = st.ID
+		}
+		if st.Call != "shrt.flat.v1.ScheduleService/Book" || slot == "" || fmt.Sprint(st.Body["slot_id"]) != "${"+slot+".slot_id}" {
+			continue
+		}
+		code := ""
+		for _, e := range st.Expect {
+			if e.Path == "result.code" {
+				code = fmt.Sprint(e.Equals)
+			}
+		}
+		switch code {
+		case "SUCCESS":
+			if refused != "" {
+				t.Fatalf("%s books the full slot after %s was refused on it", st.ID, refused)
+			}
+			fills++
+		case "SLOT_FULL":
+			refused = st.ID
+		}
+	}
+	if slot == "" || fills != 1 || refused == "" {
+		ids := []string{}
+		for _, st := range p.Chain.Steps {
+			ids = append(ids, st.ID)
+		}
+		t.Fatalf("OpenSlot's capacity is at least 1 and Book is SLOT_FULL when remaining_capacity is 0, so the plan opens a slot "+
+			"with capacity 1, books it once and expects the next booking refused: slot %q, %d fill(s), refused %q\n%v\n%s",
+			slot, fills, refused, ids, strings.Join(p.Notes, "\n"))
+	}
+}
