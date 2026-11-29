@@ -182,10 +182,6 @@ func HasResponsePath(fields []*Field, segs []string) bool {
 	return ok
 }
 
-func MissingIndex(fields []*Field, segs []string) (string, bool) {
-	return missingIndex(fields, segs, false)
-}
-
 func ResponseMissingIndex(fields []*Field, segs []string) (string, bool) {
 	return missingIndex(fields, segs, true)
 }
