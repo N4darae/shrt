@@ -312,7 +312,7 @@ func (p *Plan) exportedFieldExpectations(st *chain.Step, m *catalog.Method, c *R
 		if f == nil || f.Repeated || f.MapKey != "" {
 			continue
 		}
-		if f.Kind == "enum" || f.Kind == "string" && (ownEntityID(m, f.Name) || summaryCreates(c, f.Name) || p.readLater(st, f.Name)) {
+		if f.Kind == "enum" || f.Kind == "string" && (ownEntityID(m, f.Name) || summaryCreates(c, f.Name) || p.takenFrom(m, f.Name) && !conditionalClause.MatchString(c.Exports[f.Name]+" "+c.Terminal[f.Name]) || p.readLater(st, f.Name)) {
 			out = append(out, chain.Expectation{Path: f.Name, NotEmpty: true})
 		}
 	}
@@ -345,7 +345,28 @@ func (p *Plan) readLater(st *chain.Step, field string) bool {
 	return false
 }
 
-var conditionalClause = regexp.MustCompile(`(?i)\b(?:if|when|whenever|unless|only|may|might|optionally)\b`)
+func (p *Plan) takenFrom(m *catalog.Method, field string) bool {
+	if p.lib == nil {
+		return false
+	}
+	for _, rpc := range p.lib.RPCs() {
+		c, ok := p.lib.Get(rpc)
+		if !ok {
+			continue
+		}
+		for _, fc := range c.FieldsFor("") {
+			if fc == nil || fc.From == "" {
+				continue
+			}
+			if ref, err := ParseRef(fc.From); err == nil && ref.Path == field && canonicalCall(p.cat, ref.RPC) == m.FullName {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+var conditionalClause = regexp.MustCompile(`(?i)\b(?:if|when|whenever|unless|only|may|might|optionally|empty)\b`)
 
 func summaryCreates(c *RPCContract, field string) bool {
 	if c == nil || !IsEntityIDField(field) {

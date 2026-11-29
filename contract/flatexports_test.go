@@ -7,7 +7,7 @@ import (
 	"github.com/N4darae/shrt/contract"
 )
 
-func TestAPlannedWriteWithAFlatResponseAssertsTheIdALaterStepReads(t *testing.T) {
+func TestAPlannedWriteWithAFlatResponseAssertsTheIdAnotherRpcTakes(t *testing.T) {
 	o, err := contract.LoadOverlayBytes("test.yaml", []byte(`apiVersion: shrt/contract/v1
 domain: test
 rpcs:
@@ -28,7 +28,7 @@ rpcs:
 		t.Fatal(err)
 	}
 	lib := contract.NewLibrary([]*contract.Overlay{o})
-	for target, wantAsserted := range map[string]bool{"shrt.test.v1.ThingService/Fetch": true, "shrt.test.v1.ThingService/Create": false} {
+	for target, wantAsserted := range map[string]bool{"shrt.test.v1.ThingService/Fetch": true, "shrt.test.v1.ThingService/Create": true} {
 		p, err := contract.BuildPlan(target, lib, catalogtest.New(), "t")
 		if err != nil {
 			t.Fatal(err)
@@ -42,7 +42,7 @@ rpcs:
 			asserted = asserted || (e.Path == "id" && e.NotEmpty)
 		}
 		if asserted != wantAsserted {
-			t.Errorf("plan of %s: create asserts id not empty = %v, want %v (only when a later step reads it): %+v", target, asserted, wantAsserted, create.Expect)
+			t.Errorf("plan of %s: create asserts id not empty = %v, want %v (Fetch takes it from: Create, so Create answers it): %+v", target, asserted, wantAsserted, create.Expect)
 		}
 	}
 }
