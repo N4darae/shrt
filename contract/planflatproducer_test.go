@@ -98,8 +98,12 @@ func TestPlanForAListWhoseProducerAnswersTheIDFlatAssertsItsFixtures(t *testing.
 		if m, ok := e.Includes.(map[string]any); ok && e.Path == "slots" {
 			members = append(members, fmt.Sprint(m["slot_id"]))
 		}
+		if strings.HasPrefix(e.Path, "slots.") && strings.HasSuffix(e.Path, ".slot_id") && e.Equals != nil {
+			members = append(members, fmt.Sprint(e.Equals))
+		}
 		closed = closed || e.Path == "slots.3" && e.Exists != nil && !*e.Exists
 	}
+	slices.Sort(members)
 	want := []string{"${open_slot.slot_id}", "${open_slot_2.slot_id}", "${open_slot_3.slot_id}"}
 	if !slices.Equal(members, want) || !closed {
 		t.Fatalf("OpenSlot answers slot_id flat, so list_slots must hold exactly its fixtures by ${<step>.slot_id}, "+
@@ -227,6 +231,36 @@ func TestPlanForAListInTheOrderOfItsProducersActionAssertsCreationOrder(t *testi
 		if want := "${" + id + ".booking_id}"; got[path] != want {
 			t.Fatalf("Book makes the bookings, so \"in booking order\" is the order they were made: %s must equal %s, got %q\n%s",
 				path, want, got[path], strings.Join(p.Notes, "\n"))
+		}
+	}
+}
+
+func TestPlanForAListSortedByATimeSpreadsItsFixturesAndAssertsThemInThatOrder(t *testing.T) {
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/ListSlots", libraryFrom(t, flatSlotsOverlay), catalogtest.Flat(), "list")
+	if err != nil {
+		t.Fatal(err)
+	}
+	starts := map[string]string{}
+	for _, st := range p.Chain.Steps {
+		if st.Call == "shrt.flat.v1.ScheduleService/OpenSlot" {
+			starts["${"+st.ID+".slot_id}"] = fmt.Sprint(st.Body["starts_at"])
+		}
+	}
+	list, _ := p.Chain.Step("list_slots")
+	order := []string{}
+	for _, e := range list.Expect {
+		if strings.HasPrefix(e.Path, "slots.") && strings.HasSuffix(e.Path, ".slot_id") {
+			order = append(order, starts[fmt.Sprint(e.Equals)])
+		}
+	}
+	want := []string{"${nowunix+172800}", "${nowunix+176400}", "${nowunix+180000}"}
+	if !slices.Equal(order, want) {
+		t.Fatalf("the slots are sorted by starts_at, whose value is a clock reference, so the fixtures start an hour apart "+
+			"and list_slots asserts them earliest first: %v\n%s", order, strings.Join(p.Notes, "\n"))
+	}
+	for _, st := range p.Chain.Steps {
+		if strings.HasPrefix(st.ID, "open_slot_2_") {
+			t.Fatalf("the list cap copies the earliest fixture in the chain, open_slot, not the one listed first: %s", st.ID)
 		}
 	}
 }

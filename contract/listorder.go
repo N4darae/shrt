@@ -7,13 +7,17 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/N4darae/shrt/catalog"
 	"github.com/N4darae/shrt/chain"
 	"github.com/N4darae/shrt/namecase"
 )
 
-const orderedItems = 3
+const (
+	orderedItems = 3
+	clockStep    = 3600
+)
 
 var (
 	sortedByText  = regexp.MustCompile(`(?i)\b(?:sorted|ordered|sorts|orders|sort|order)\s+by\s+(?:its\s+|their\s+|the\s+)?([A-Za-z_][A-Za-z0-9_]*)`)
@@ -386,6 +390,13 @@ func fieldByName(fields []*catalog.Field, name string) *catalog.Field {
 
 func orderedValue(v any, kind string, rank int, small bool) (any, bool) {
 	marker := string(rune('a' + rank))
+	if text, ok := v.(string); ok && wholeReference(text) {
+		r := chain.ParseRef(strings.TrimSuffix(strings.TrimPrefix(text, "${"), "}"))
+		if r.Kind != chain.RefClock || r.Err != nil || r.Head == "today" {
+			return v, false
+		}
+		return fmt.Sprintf("${%s%+d}", r.Head, int64(r.Offset/time.Second)+int64(rank)*clockStep), true
+	}
 	if chain.IsNumericKind(kind) {
 		base := int64(0)
 		switch t := v.(type) {

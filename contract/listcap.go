@@ -56,7 +56,7 @@ func (p *Plan) probeListCaps(lib *Library, isTarget func(*chain.Step) bool) {
 		if len(members) == 0 {
 			continue
 		}
-		first := p.stepByID(members[0][0])
+		first := p.earliestStep(members)
 		if first == nil {
 			continue
 		}
@@ -219,4 +219,15 @@ func (p *Plan) keepUnderMaximum(lib *Library, body map[string]any, first *chain.
 		base, _ := numericValue(first.Body[key])
 		body[key] = strconv.FormatInt(min(base+int64(rank), max), 10)
 	}
+}
+
+func (p *Plan) earliestStep(members [][2]string) *chain.Step {
+	for _, st := range p.Chain.Steps {
+		for _, mb := range members {
+			if mb[0] == st.ID {
+				return st
+			}
+		}
+	}
+	return nil
 }
