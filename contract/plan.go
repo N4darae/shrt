@@ -1293,6 +1293,7 @@ func (p *Plan) noteUnprobedFailures(lib *Library, targets map[string]bool) {
 			case f.Unreachable != "" || f.PendingDeploy != "":
 			case f.Reason != "" && asserted[namecase.Fold(f.Reason)], f.ConnectCode != "" && asserted[namecase.Fold(f.ConnectCode)],
 				f.Code != 0 && asserted[fmt.Sprint(f.Code)]:
+			case p.noteMissingOwner(st, f):
 			case !slices.Contains(missing, f.Label()):
 				missing = append(missing, f.Label())
 			}

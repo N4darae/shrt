@@ -206,3 +206,31 @@ func (p *Plan) anotherOwnerProbe(lib *Library, st *chain.Step, m *catalog.Method
 	return probe, fmt.Sprintf("%s repeats it as profile %s on what belongs to %s, which the plan made, so it is another %s's (%s), expecting %s",
 		probe.ID, prof, owner, strings.Join(words, " "), strings.TrimSpace(refusal.When), refusal.Label())
 }
+
+var anotherOf = regexp.MustCompile(`(?i)\banother\s+([a-z][a-z_]*)`)
+
+func ownerWho(when string) string {
+	for _, m := range anotherOf.FindAllStringSubmatchIndex(when, -1) {
+		who := strings.TrimSuffix(strings.TrimSuffix(when[m[2]:m[3]], "s"), "'")
+		if regexp.MustCompile(`(?i)\ban?\s+` + regexp.QuoteMeta(who) + `\b`).MatchString(when[:m[0]]) {
+			return strings.ToLower(who)
+		}
+	}
+	return ""
+}
+
+func (p *Plan) noteMissingOwner(st *chain.Step, f Failure) bool {
+	who := ownerWho(f.When)
+	if who == "" || !probeable(f) {
+		return false
+	}
+	for _, prof := range p.opts.Profiles {
+		if namecase.Equal(prof, who) {
+			return false
+		}
+	}
+	p.gap("step %s: %s is for a %s acting on another %s's record (%s), and no auth profile is named %s: add auth.profiles.%s, "+
+		"logging in as any existing %s, and plan again, and the plan repeats %s as that profile on what it made for another %s",
+		st.ID, f.Label(), who, who, strings.TrimSpace(f.When), who, who, who, st.ID, who)
+	return true
+}

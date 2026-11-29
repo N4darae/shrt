@@ -20,6 +20,15 @@ func TestPlanCallsAnOwnedRecordAsAnotherOwnerWhenTheContractRefusesIt(t *testing
         failures:
             - reason: PERMISSION_DENIED
               when: a doctor reads another doctor's booking`, 1)
+	bare, err := contract.BuildPlanWith([]string{"shrt.flat.v1.ScheduleService/GetBooking"}, libraryFrom(t, overlay), catalogtest.Flat(), "get",
+		contract.PlanOptions{Auth: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gaps := strings.Join(bare.GapNotes(), "\n")
+	if !strings.Contains(gaps, "add auth.profiles.doctor") || strings.Contains(gaps, "no planned step expects PERMISSION_DENIED") {
+		t.Fatalf("with no doctor profile the probe cannot run, and the gap must say which profile to add:\n%s", gaps)
+	}
 	for _, tc := range []struct {
 		overlay string
 		want    bool
