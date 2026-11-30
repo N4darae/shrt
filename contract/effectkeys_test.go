@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/N4darae/shrt/catalog/catalogtest"
 	"github.com/N4darae/shrt/contract"
 )
 
@@ -227,5 +228,16 @@ func TestInitScaffoldsAnEffectsTodoOnlyWhereAnEffectCanBeStated(t *testing.T) {
 		if a, b := contract.Measure(lib, cat, domain).TotalScore, contract.Measure(contract.NewLibrary([]*contract.Overlay{without}), cat, domain).TotalScore; a != b {
 			t.Fatalf("an unfilled effects TODO costs nothing in quality: %d with it, %d without", a, b)
 		}
+	}
+}
+
+func TestTheEffectsTodoNeverSuggestsATimestampAsTheAmount(t *testing.T) {
+	cat := catalogtest.Flat()
+	raw, err := contract.RenderOverlay(contract.ScaffoldOverlay("flat", contract.Domains(cat.Methods())["flat"], nil, cat.Methods()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "effects:") || strings.Contains(string(raw), "{increase: starts_at}") {
+		t.Fatalf("starts_at is when the slot starts, not an amount OpenSlot adds:\n%s", raw)
 	}
 }

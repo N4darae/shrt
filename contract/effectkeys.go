@@ -560,12 +560,19 @@ func effectsTodo(m *catalog.Method, all []*catalog.Method) string {
 		return "", nil
 	}
 	number := func(fields []*catalog.Field) string {
+		first := ""
 		for _, f := range fields {
-			if !f.Repeated && chain.IsNumericKind(f.Kind) && !idLike(f.Name) {
+			if f.Repeated || !chain.IsNumericKind(f.Kind) || idLike(f.Name) || chain.IsTimestampName(f.Name) {
+				continue
+			}
+			if isQuantityName(f.Name) {
 				return f.Name
 			}
+			if first == "" {
+				first = f.Name
+			}
 		}
-		return ""
+		return first
 	}
 	in := catalog.DescribeMessage(m.Input()).Fields
 	path, producers := "", []Producer(nil)
