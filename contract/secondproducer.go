@@ -321,6 +321,10 @@ func distinctProducerAt(body map[string]any, fields []*catalog.Field, suffix str
 				body[key] = markAfterVar(t, loc, suffix)
 				continue
 			}
+			if spread, ok := orderedValue(t, f.Kind, rank, false); ok && strings.HasPrefix(t, "${") && wholeReference(t) {
+				body[key] = spread
+				continue
+			}
 		}
 		if n, ok := numericValue(body[key]); ok && n != 0 && chain.IsNumericKind(f.Kind) && !isQuantityName(f.Name) {
 			body[key] = strconv.FormatInt(spreadValue(n, rank, false), 10)

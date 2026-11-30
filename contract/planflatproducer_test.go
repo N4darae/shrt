@@ -264,3 +264,24 @@ func TestPlanForAListSortedByATimeSpreadsItsFixturesAndAssertsThemInThatOrder(t 
 		}
 	}
 }
+
+func TestPlanForAListGivesEveryCapFixtureItsOwnTime(t *testing.T) {
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/ListSlots", libraryFrom(t, flatSlotsOverlay), catalogtest.Flat(), "list")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]string{}
+	for _, st := range p.Chain.Steps {
+		if st.Call != "shrt.flat.v1.ScheduleService/OpenSlot" || strings.Contains(st.ID, "other") {
+			continue
+		}
+		at := fmt.Sprint(st.Body["starts_at"])
+		if other, taken := seen[at]; taken {
+			t.Fatalf("%s and %s open slots at %s, so a list sorted by starts_at holds them in whatever order they ran", other, st.ID, at)
+		}
+		seen[at] = st.ID
+	}
+	if len(seen) < 12 {
+		t.Fatalf("the list cap brings the fixtures to 12: %v", seen)
+	}
+}
