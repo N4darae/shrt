@@ -155,3 +155,81 @@ func AppendDescriptionLine(raw []byte, path, line string) ([]byte, bool) {
 	}
 	return edited, true
 }
+
+func DropExpectations(raw []byte, path string, drop map[string][]string) ([]byte, bool) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(raw, &doc); err != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		return nil, false
+	}
+	want, err := loadBytes(raw, path)
+	if err != nil {
+		return nil, false
+	}
+	for _, s := range want.Steps {
+		paths := drop[s.ID]
+		kept := s.Expect[:0]
+		for _, e := range s.Expect {
+			if !containsID(paths, e.Path) {
+				kept = append(kept, e)
+			}
+		}
+		s.Expect = kept
+	}
+	root := doc.Content[0]
+	lines := strings.SplitAfter(string(raw), "\n")
+	cut := map[int]bool{}
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value != "steps" || root.Content[i+1].Kind != yaml.SequenceNode {
+			continue
+		}
+		end := len(lines) + 1
+		if i+2 < len(root.Content) {
+			end = root.Content[i+2].Line
+		}
+		steps := root.Content[i+1].Content
+		for j, step := range steps {
+			paths := drop[fieldOf(step, "id")]
+			if len(paths) == 0 || step.Kind != yaml.MappingNode {
+				continue
+			}
+			stepEnd := end
+			if j+1 < len(steps) {
+				stepEnd = steps[j+1].Line
+			}
+			for k := 0; k+1 < len(step.Content); k += 2 {
+				seq := step.Content[k+1]
+				if step.Content[k].Value != "expect" {
+					continue
+				}
+				if seq.Kind != yaml.SequenceNode || seq.Style&yaml.FlowStyle != 0 {
+					return nil, false
+				}
+				after := stepEnd
+				if k+2 < len(step.Content) {
+					after = step.Content[k+2].Line
+				}
+				for x, item := range seq.Content {
+					next := after
+					if x+1 < len(seq.Content) {
+						next = seq.Content[x+1].Line
+					}
+					if containsID(paths, fieldOf(item, "path")) {
+						cutLines(lines, cut, item.Line-1, next-2)
+					}
+				}
+			}
+		}
+	}
+	var b strings.Builder
+	for i, l := range lines {
+		if !cut[i] {
+			b.WriteString(l)
+		}
+	}
+	out := []byte(b.String())
+	got, err := loadBytes(out, path)
+	if err != nil || got.Digest() != want.Digest() {
+		return nil, false
+	}
+	return out, true
+}

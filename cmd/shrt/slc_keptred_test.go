@@ -973,3 +973,40 @@ func TestChainPinDoesNotKeepRedAStepThatFailsOnlyBecauseOfItsOwnCut(t *testing.T
 		t.Fatalf("no slice keeps a knock-on red:\n%s", out)
 	}
 }
+
+func TestChainPinKeepsAWriteWhoseCallSucceededAndPinsOnlyItsWrongValue(t *testing.T) {
+	shop := newFakeShop()
+	chdirToFakeShop(t, shop)
+	chainText := strings.Replace(pinTwoDefectsChain, `      expect:
+        - path: qty_on_hand
+          equals: "999"`, `      expect:
+        - path: status.code
+          equals: SUCCESS
+        - path: qty_on_hand
+          equals: "999"`, 1)
+	writeFile(t, ".shrt/chains/probe-two.yaml", chainText)
+	var err error
+	out := captureStdout(t, func() { err = chainPin(context.Background(), []string{"probe-two"}) })
+	if err != nil {
+		t.Fatalf("confirm_big needs the stock add_stock_extra adds, so pin keeps the call and pins only its value: %v\n%s", err, out)
+	}
+	parent, err := chain.LoadFile(".shrt/chains/probe-two.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	extra, ok := parent.Step("add_stock_extra")
+	if !ok || len(extra.Expect) != 1 || extra.Expect[0].Path != "status.code" {
+		t.Fatalf("add_stock_extra stays in probe-two with its verdict, without the wrong level:\n%s", out)
+	}
+	slice, err := chain.LoadFile(".shrt/chains/probe-two-slice-add_stock_extra.yaml")
+	if err != nil {
+		t.Fatalf("the wrong level is kept red in a slice: %v\n%s", err, out)
+	}
+	pinned := false
+	for _, k := range slice.KeptRed {
+		pinned = pinned || k.Step == "add_stock_extra" && k.Path == "qty_on_hand"
+	}
+	if !pinned || !strings.Contains(out, "the calls themselves still run here") {
+		t.Fatalf("the slice keeps qty_on_hand red and pin says the call still runs in probe-two:\n%s", out)
+	}
+}

@@ -17,7 +17,8 @@ import (
 )
 
 const pinUsage = "usage: shrt chain pin <chain>   keep each defect of a red chain red in a slice of its own and leave it out of the chain,\n" +
-	"       re-running the chain with -keep-going first when its newest run did not reach every step and after each rewrite until it passes"
+	"       re-running the chain with -keep-going first when its newest run did not reach every step and after each rewrite until it passes;\n" +
+	"       a write whose call succeeded and only an answered value is wrong stays, without those checks"
 
 func chainPin(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("chain pin", flag.ContinueOnError)
@@ -76,6 +77,44 @@ func chainPin(ctx context.Context, args []string) error {
 	}
 	report()
 	return fmt.Errorf("%s is still red after pinning %s", c.Name, strings.Join(written, ", "))
+}
+
+func keptWrites(c *chain.Chain, rec *runner.Record, steps []string) (map[string][]string, []string) {
+	kept, dropped := map[string][]string{}, []string{}
+	for _, id := range steps {
+		s, ok := c.Step(id)
+		st, ran := rec.Step(id)
+		if !ok || !ran || st == nil || chain.IsReadOnlyCall(s.Call) {
+			dropped = append(dropped, id)
+			continue
+		}
+		paths := []string{}
+		verdict := false
+		for _, x := range st.Expect {
+			if x.Passed || x.Rule == "unevaluated" {
+				continue
+			}
+			if x.Path == chain.EnvelopePath() || chain.IsTransportPath(x.Path) {
+				verdict = true
+			}
+			paths = append(paths, x.Path)
+		}
+		if verdict || len(paths) == 0 || len(paths) == len(s.Expect) {
+			dropped = append(dropped, id)
+			continue
+		}
+		kept[id] = paths
+	}
+	return kept, dropped
+}
+
+func keptChecks(kept map[string][]string) string {
+	ids := slices.Sorted(maps.Keys(kept))
+	parts := []string{}
+	for _, id := range ids {
+		parts = append(parts, fmt.Sprintf("%s's %s %s", id, strings.Join(kept[id], ", "), pluralWord(len(kept[id]), "check", "checks")))
+	}
+	return strings.Join(parts, "; ")
 }
 
 func movedSteps(c, slice *chain.Chain, steps []string) (string, string) {
@@ -199,15 +238,35 @@ func pinRound(ctx context.Context, e *env, c *chain.Chain, ref string, round int
 		}
 		return "", "", fmt.Errorf("not pinned, %s left as it was: %v", c.Name, err)
 	}
-	withoutOut, err := quietly(func() error {
-		return sliceWithout(ctx, ref, steps, "", &optionalString{set: true}, sourceFileArg(c), false, nil)
-	})
-	if err != nil {
-		fmt.Print(withoutOut)
-		return "", "", fmt.Errorf("%s is written kept red, but %s was not rewritten without %s: %v", shownPath(slicePath), c.Name, strings.Join(steps, ", "), err)
+	kept, dropped := keptWrites(c, rec, steps)
+	if len(kept) > 0 {
+		raw, err := os.ReadFile(c.SourcePath)
+		edited, ok := chain.DropExpectations(raw, c.SourcePath, kept)
+		if err != nil || !ok || os.WriteFile(c.SourcePath, edited, 0o644) != nil {
+			kept, dropped = nil, steps
+		}
 	}
-	gone, line := movedSteps(c, pinned, steps)
-	*cut = append(*cut, steps...)
+	if len(dropped) > 0 {
+		withoutOut, err := quietly(func() error {
+			return sliceWithout(ctx, ref, dropped, "", &optionalString{set: true}, sourceFileArg(c), false, nil)
+		})
+		if err != nil {
+			fmt.Print(withoutOut)
+			return "", "", fmt.Errorf("%s is written kept red, but %s was not rewritten without %s: %v", shownPath(slicePath), c.Name, strings.Join(dropped, ", "), err)
+		}
+	}
+	gone, line := movedSteps(c, pinned, dropped)
+	if len(kept) > 0 {
+		checks := keptChecks(kept)
+		if len(dropped) == 0 {
+			gone, line = "", "Kept red in "+pinned.Name+":"
+		} else {
+			gone += "; "
+		}
+		gone += checks + ": kept red in " + pinned.Name + ", the calls themselves still run here"
+		line += " " + checks + ", whose calls still run here."
+	}
+	*cut = append(*cut, dropped...)
 	if err := noteMovedSteps(c.SourcePath, line); err != nil {
 		return "", "", fmt.Errorf("%s is written kept red and %s rewritten without %s, but its description was not updated: %v",
 			shownPath(slicePath), c.Name, strings.Join(steps, ", "), err)
