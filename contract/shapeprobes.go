@@ -77,6 +77,9 @@ func (p *Plan) probeShapes(lib *Library, isTarget func(*chain.Step) bool) {
 				continue
 			}
 			declared = true
+			if fc := c.Fields[r]; fc != nil && fc.From != "" {
+				continue
+			}
 			if !covered[namecase.Fold(stripIndexes(r))] {
 				required = append(required, r)
 			}

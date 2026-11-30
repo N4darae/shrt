@@ -83,3 +83,26 @@ func TestPlanDoesNotTakeAMalformedRequestForAShortage(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanDoesNotAskToDeclareAMalformedRefusalForAWiredID(t *testing.T) {
+	for _, tc := range []struct {
+		rpc, field string
+		want       bool
+	}{
+		{"shrt.flat.v1.ScheduleService/ListSlots", "doctor_id", false},
+		{"shrt.flat.v1.ScheduleService/CreateDoctor", "full_name", true},
+	} {
+		p, err := contract.BuildPlan(tc.rpc, libraryFrom(t, flatSlotsOverlay), catalogtest.Flat(), "x")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := false
+		for _, g := range p.GapNotes() {
+			got = got || strings.Contains(g, tc.field+" is required, but no invalid_argument failure")
+		}
+		if got != tc.want {
+			t.Fatalf("%s: gap asking to declare a malformed refusal for %s = %v, want %v: an id wired from: another rpc is "+
+				"looked up like any other, and the contract need not say an empty one is malformed", tc.rpc, tc.field, got, tc.want)
+		}
+	}
+}
