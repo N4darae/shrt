@@ -176,7 +176,7 @@ func (p *Plan) anotherOwnerProbe(lib *Library, st *chain.Step, m *catalog.Method
 	who := strings.Join(namecase.Words(prof), " ")
 	probe := p.probeCopy(lib, st, "as_another_"+strings.Join(namecase.Words(prof), "_"))
 	probe.Auth = prof
-	probe.Expect = refusalFor(m, *refusal)
+	probe.Expect = refusalOf(m, *refusal)
 	probe.Description = fmt.Sprintf("as profile %s, on what belongs to %s, another %s: refused with %s.", prof, owner, who, refusal.Label())
 	return probe, fmt.Sprintf("%s repeats it as profile %s on what belongs to %s, which the plan made, so it is another %s's (%s), expecting %s",
 		probe.ID, prof, owner, who, strings.TrimSpace(refusal.When), refusal.Label())
@@ -203,7 +203,7 @@ func (p *Plan) ownedByAnother(lib *Library, st *chain.Step, prof string) (*Failu
 		return nil, ""
 	}
 	for _, s := range p.Chain.Steps {
-		if s.Auth == prof && !isRefusalStep(s) {
+		if s.Auth == prof && !isRefusalStep(s) && !itemRefused(s, 0) {
 			return nil, ""
 		}
 	}

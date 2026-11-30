@@ -390,6 +390,10 @@ func refusalOf(m *catalog.Method, f Failure) []chain.Expectation {
 	if f.ConnectCode != "" && f.Code == 0 {
 		return refusalFor(m, f)
 	}
+	if listPath, verdict, ok := strings.Cut(chain.ItemEnvelope(), "[]."); ok && f.Reason != "" && f.Code == 0 && !malformedFailure(f) &&
+		chain.ItemEnvelopeDeclared(catalog.DescribeMessage(m.Output()).Fields) {
+		return append(SuccessExpectation(m), chain.Expectation{Path: listPath + ".0." + verdict, Equals: f.Reason})
+	}
 	return withoutAbsentCarrier(refusalExpectations(m, f))
 }
 

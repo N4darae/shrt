@@ -1,6 +1,7 @@
 package contract_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -83,6 +84,44 @@ func TestPlanDoesNotRepeatAsAProfileWhatTheContractRefusesThatProfileOnAnothersR
 		if st.Auth == "doctor" && st.ID != "get_booking_as_another_doctor" {
 			t.Fatalf("%s runs as doctor on the booking of the doctor the plan made, which the contract refuses, so it cannot "+
 				"also expect the read the default profile gets", st.ID)
+		}
+	}
+}
+
+func TestPlanRefusesAnotherOwnersItemInABatchOnTheItemsOwnResult(t *testing.T) {
+	path, ok, item := chain.EnvelopePath(), chain.EnvelopeOK(), chain.ItemEnvelope()
+	contract.ApplyConventions(nil, "result.code", "SUCCESS")
+	chain.ApplyItemEnvelope("items[].result.code")
+	t.Cleanup(func() { contract.ApplyConventions(nil, path, ok); chain.ApplyItemEnvelope(item) })
+	overlay := flatStatesOverlay + `    shrt.flat.v1.ScheduleService/CancelMany:
+        summary: cancels several bookings, each with its own items[].result
+        required: [booking_ids]
+        fields:
+            booking_ids:
+                from: shrt.flat.v1.ScheduleService/Book->booking_id
+        failures:
+            - reason: PERMISSION_DENIED
+              when: a doctor cancels another doctor's booking
+`
+	p, err := contract.BuildPlanWith([]string{"shrt.flat.v1.ScheduleService/CancelMany"}, libraryFrom(t, overlay), catalogtest.Flat(), "many",
+		contract.PlanOptions{Auth: true, Profiles: []string{"doctor"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe, found := p.Chain.Step("cancel_many_as_another_doctor")
+	if !found {
+		t.Fatalf("no ownership probe:\n%s", strings.Join(p.Notes, "\n"))
+	}
+	got := map[string]string{}
+	for _, e := range probe.Expect {
+		got[e.Path] = fmt.Sprint(e.Equals)
+	}
+	if got["result.code"] != "SUCCESS" || got["items.0.result.code"] != "PERMISSION_DENIED" {
+		t.Fatalf("each item of CancelMany carries its own result, so the batch answers SUCCESS and refuses the item: %+v", probe.Expect)
+	}
+	for _, st := range p.Chain.Steps {
+		if st.Auth == "doctor" && st.ID != probe.ID {
+			t.Fatalf("%s repeats the batch as doctor on another doctor's booking, which the probe expects refused", st.ID)
 		}
 	}
 }
