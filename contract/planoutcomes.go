@@ -239,13 +239,20 @@ func (p *Plan) batchOutcomes(st *chain.Step, m *catalog.Method, c *RPCContract) 
 			results = fd
 		}
 	}
+	var ids *catalog.Field
 	for _, fd := range catalog.DescribeMessage(m.Input()).Fields {
-		if fd.Repeated && fd.Kind == "message" && fd.MapKey == "" {
-			if lines != nil {
-				return nil
-			}
+		switch {
+		case !fd.Repeated || fd.MapKey != "":
+		case fd.Kind != "message":
+			ids = fd
+		case lines != nil:
+			return nil
+		default:
 			lines = fd
 		}
+	}
+	if results != nil && lines == nil && ids != nil {
+		return p.idBatchOutcomes(st, ids, results)
 	}
 	if results == nil || lines == nil {
 		return nil
@@ -295,6 +302,26 @@ func (p *Plan) batchOutcomes(st *chain.Step, m *catalog.Method, c *RPCContract) 
 	}
 	out = append(out, chain.Expectation{Path: results.Name + "." + itoa(len(items)), Exists: boolPtr(false)})
 	return out
+}
+
+func (p *Plan) idBatchOutcomes(st *chain.Step, ids, results *catalog.Field) []chain.Expectation {
+	key, ok := namecase.LookupKey(st.Body, ids.Name)
+	items, _ := st.Body[key].([]any)
+	listPath, verdict, cut := strings.Cut(chain.ItemEnvelope(), "[].")
+	if !ok || len(items) == 0 || !cut || listPath != results.Name {
+		return nil
+	}
+	echo := fieldByName(results.Fields, strings.TrimSuffix(ids.Name, "s"))
+	out := []chain.Expectation{}
+	for i, raw := range items {
+		prefix := results.Name + "." + itoa(i) + "."
+		out = append(out, chain.Expectation{Path: prefix + verdict, Equals: chain.EnvelopeOK()})
+		text, _ := raw.(string)
+		if src, isRef := refSource(text); echo != nil && echo.Kind == ids.Kind && !echo.Repeated && isRef && p.stepByID(src) != nil {
+			out = append(out, chain.Expectation{Path: prefix + echo.Name, Equals: text})
+		}
+	}
+	return append(out, chain.Expectation{Path: results.Name + "." + itoa(len(items)), Exists: boolPtr(false)})
 }
 
 func itoa(i int) string {

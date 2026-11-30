@@ -100,3 +100,23 @@ func TestEachRecordOfAnIDBatchGetsAParentOfItsOwnWhenAnAlreadyFailureNamesIt(t *
 			"books a slot of its own: %v", slots)
 	}
 }
+
+func TestPlanAssertsEachIDOfABatchOnItsOwnResult(t *testing.T) {
+	p := planIDBatch(t, strings.Replace(flatIDBatchOverlay, `            booking_ids: per_item
+`, `            booking_ids: per_item
+        exports:
+            items: one result per id
+`, 1))
+	st, _ := p.Chain.Step("cancel_many")
+	got := map[string]string{}
+	for _, e := range st.Expect {
+		got[e.Path] = fmt.Sprint(e.Equals)
+	}
+	if got["items.0.result.code"] != "SUCCESS" || got["items.0.booking_id"] != "${book.booking_id}" {
+		t.Fatalf("CancelMany answers one item per id, so the plan asserts the item's own verdict and the id it names, "+
+			"or chain lint -strict fails the step for asserting only the verdict: %+v", st.Expect)
+	}
+	if contract.AssertsOnlyVerdict(st) {
+		t.Fatalf("cancel_many must assert more than the verdict: %+v", st.Expect)
+	}
+}
