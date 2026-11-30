@@ -30,7 +30,9 @@ func flatFile() *descriptorpb.FileDescriptorProto {
 		},
 		MessageType: []*descriptorpb.DescriptorProto{
 			message("Result", str("code", 1)),
-			message("Slot", str("slot_id", 1), str("doctor_id", 2), num("starts_at", 3, i64), num("remaining_capacity", 4, i64)),
+			message("Slot", str("slot_id", 1), str("doctor_id", 2), num("starts_at", 3, i64), num("remaining_capacity", 4, i64), num("held", 5, i64)),
+			message("HoldRequest", str("slot_id", 1), num("count", 2, i64)),
+			message("HoldResponse", msg("result", 1, ".shrt.flat.v1.Result")),
 			message("SlotRef", str("slot_id", 1)),
 			message("GetSlotResponse", msg("result", 1, ".shrt.flat.v1.Result"), msg("slot", 2, ".shrt.flat.v1.Slot")),
 			message("CreateDoctorRequest", str("full_name", 1)),
@@ -64,6 +66,7 @@ func flatFile() *descriptorpb.FileDescriptorProto {
 				method("ListSlots", ".shrt.flat.v1.ListSlotsRequest", ".shrt.flat.v1.ListSlotsResponse"),
 				method("Book", ".shrt.flat.v1.BookRequest", ".shrt.flat.v1.BookResponse"),
 				method("ListBookings", ".shrt.flat.v1.ListSlotsRequest", ".shrt.flat.v1.ListBookingsResponse"),
+				method("Hold", ".shrt.flat.v1.HoldRequest", ".shrt.flat.v1.HoldResponse"),
 				method("GetSlot", ".shrt.flat.v1.SlotRef", ".shrt.flat.v1.GetSlotResponse"),
 				method("GetBooking", ".shrt.flat.v1.BookingRef", ".shrt.flat.v1.GetBookingResponse"),
 				method("Cancel", ".shrt.flat.v1.CancelRequest", ".shrt.flat.v1.CancelResponse"),

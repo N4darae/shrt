@@ -202,6 +202,34 @@ type effectSpec struct {
 	text    string
 }
 
+func readBackNumber(lib *Library, cat *catalog.Catalog, rpc, field string) string {
+	if lib == nil || cat == nil {
+		return ""
+	}
+	rpcs := lib.RPCs()
+	sort.Strings(rpcs)
+	for _, reader := range rpcs {
+		if !chain.IsReadOnlyCall(reader) {
+			continue
+		}
+		c, ok := lib.Get(reader)
+		rm, err := cat.Lookup(reader)
+		if !ok || err != nil {
+			continue
+		}
+		for _, name := range sortedFieldNames(c.Fields) {
+			ref, err := ParseRef(c.Fields[name].From)
+			if err != nil || strings.Contains(ref.Path, ".") || canonicalCall(cat, ref.RPC) != canonicalCall(cat, rpc) {
+				continue
+			}
+			if at := numericAt(rm, field); at != "" {
+				return at
+			}
+		}
+	}
+	return ""
+}
+
 func numericAt(m *catalog.Method, field string) string {
 	for _, f := range catalog.DescribeMessage(m.Output()).Fields {
 		if f.Name == field && !f.Repeated && chain.IsNumericKind(f.Kind) {
@@ -304,7 +332,9 @@ func resolveEffects(rpc string, c *RPCContract, lib *Library, cat *catalog.Catal
 	}
 	sort.Strings(keys)
 	carries := func(field string) func(*catalog.Method) bool {
-		return func(em *catalog.Method) bool { return numericAt(em, field) != "" }
+		return func(em *catalog.Method) bool {
+			return numericAt(em, field) != "" || readBackNumber(lib, cat, em.FullName, field) != ""
+		}
 	}
 	for _, k := range keys {
 		e := c.Effects[k]
@@ -329,7 +359,7 @@ func resolveEffects(rpc string, c *RPCContract, lib *Library, cat *catalog.Catal
 			}
 			s.form = EffectPerItem
 		case e.Is == EffectZero:
-			if numericAt(m, k) == "" {
+			if numericAt(m, k) == "" && readBackNumber(lib, cat, m.FullName, k) == "" {
 				fail("zero: %q is not a number this rpc answers with%s", k, suggest(k, answeredNumbers(m)))
 				continue
 			}
