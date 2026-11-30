@@ -238,7 +238,7 @@ func (p *Plan) noteMissingOwner(st *chain.Step, f Failure) bool {
 		}
 	}
 	p.gap("step %s: %s is for a %s acting on another %s's record (%s), and no auth profile is named %s: add auth.profiles.%s, "+
-		"logging in as any existing %s, and plan again, and the plan repeats %s as that profile on what it made for another %s",
-		st.ID, f.Label(), who, who, strings.TrimSpace(f.When), who, who, who, st.ID, who)
+		"logging in as an existing %s or with setup: naming a chain that registers one, and plan again, and the plan repeats %s "+
+		"as that profile on what it made for another %s", st.ID, f.Label(), who, who, strings.TrimSpace(f.When), who, who, who, st.ID, who)
 	return true
 }
