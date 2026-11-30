@@ -23,3 +23,20 @@ func TestAStepAssertingARefusalCodeIsNotASuccessAssertingOnlyTheVerdict(t *testi
 		t.Fatalf("a step asserting only status.code equals SUCCESS asserts only the verdict")
 	}
 }
+
+func TestAStepAssertingAnItemsOwnResultAssertsMoreThanTheVerdict(t *testing.T) {
+	chain.SetEnvelope("result.code", "SUCCESS")
+	item := chain.ItemEnvelope()
+	chain.ApplyItemEnvelope("items[].result.code")
+	defer func() {
+		chain.SetEnvelope(chain.DefaultEnvelopePath, chain.DefaultEnvelopeOK)
+		chain.ApplyItemEnvelope(item)
+	}()
+	batch := &chain.Step{ID: "cancel_many", Call: "shop.orders.v1.OrderService/CancelMany", Expect: []chain.Expectation{
+		{Path: "result.code", Equals: "SUCCESS"},
+		{Path: "items.0.result.code", Equals: "SUCCESS"},
+	}}
+	if contract.AssertsOnlyVerdict(batch) {
+		t.Fatalf("items.0.result.code says what the batch did with that item, which the call's own verdict does not")
+	}
+}

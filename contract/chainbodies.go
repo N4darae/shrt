@@ -174,6 +174,9 @@ func AssertsOnlyVerdict(s *chain.Step) bool {
 		if !chain.IsVerdictPath(e.Path) && !chain.IsTransportPath(e.Path) && head != chain.EnvelopeField() && !paging {
 			return false
 		}
+		if !chain.IsEnvelopePath(e.Path) && chain.IsVerdictPath(e.Path) && (e.Equals != nil || e.NotEqual != nil) {
+			return false
+		}
 	}
 	return stepExpectsSuccess(s)
 }
