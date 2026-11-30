@@ -229,6 +229,10 @@ func contractLint(args []string) error {
 		}
 	} else {
 		for _, i := range issues {
+			if i.RPC == "" && i.Field == "" {
+				fmt.Printf("%-5s %s\n", strings.ToUpper(i.Severity), i.Message)
+				continue
+			}
 			fmt.Printf("%-5s %-40s %-24s %s\n", strings.ToUpper(i.Severity), shortRPC(i.RPC), i.Field, i.Message)
 		}
 		if len(issues) == 0 {

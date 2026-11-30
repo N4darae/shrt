@@ -457,3 +457,13 @@ rpcs:
 		}
 	}
 }
+
+func TestContractLintPrintsAProblemWithNoRpcWithoutEmptyColumns(t *testing.T) {
+	defer shopStatusWorkspace(t)()
+	writeFile(t, filepath.Join(".shrt", "contracts", "customers.yaml"), "apiVersion: shrt/contract/v1\ndomain: customers\nrpcs:\n  bad: [\n")
+	var err error
+	out := captureStdout(t, func() { err = contractLint(nil) })
+	if err == nil || !strings.Contains(out, "ERROR parse ") {
+		t.Fatalf("a parse error names no rpc or field, so its line has no empty columns: %v\n%q", err, out)
+	}
+}
