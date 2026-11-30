@@ -331,7 +331,7 @@ has no term. Fill in this order; each step pays for the next:
    `{balance: {restore: POSTED}}` (gives back what that took, from a POSTED record),
    `{balance: none}` (leaves it alone), `{balance: zero}` (a create starts it at 0),
    `{total_minor: {sum: lines.qty, times: unit_price}}`, `{lines: per_item}` (each line applied or
-   refused alone).
+   refused alone; on a list of ids, `plan` sends an unknown id between two records of its own).
 6. **`exports`, `terminal`, `soft_signals`**: what the response is for. `terminal` records a dead
    end instead of deleting it.
 7. **`source`**: the files you read, without line ranges.

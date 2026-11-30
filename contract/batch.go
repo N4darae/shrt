@@ -65,6 +65,7 @@ func (p *Plan) perItemResults(lib *Library, rpc string, c *RPCContract, m *catal
 type batchLine struct {
 	item    any
 	refused *Failure
+	unknown bool
 }
 
 func (p *Plan) addPartialBatch(lib *Library, st *chain.Step, c *RPCContract, m *catalog.Method, results *catalog.Field, listPath, verdict string) {
@@ -105,11 +106,70 @@ func (p *Plan) addPartialBatch(lib *Library, st *chain.Step, c *RPCContract, m *
 			p.note("step %s: %s sends three %s with the middle one refused (%s %d, %s declared per line); it asserts each line's own "+
 				"verdict, and %s assert that what each applied line reports is what is stored, so a batch that stops at the refused line, "+
 				"applies it, or reports stale values for later lines fails", st.ID, partial.ID, rf.Name, sub.Name, min-1, failure.Label(), stepIDList(reads))
+			p.met[[2]string{st.Call, rf.Name}] = true
 			return
 		}
 	}
-	p.gap("step %s: no numeric field of a repeated request item has a minimum in a failure's when:, so no batch "+
-		"with a refused middle item was planned: write one by hand", st.ID)
+	for _, rf := range catalog.DescribeMessage(m.Input()).Fields {
+		if rf.Repeated && rf.Kind != "message" && rf.MapKey == "" && p.addIDBatch(lib, st, c, m, rf, results, listPath, verdict) {
+			return
+		}
+	}
+	p.gap("step %s: no numeric field of a repeated request item has a minimum in a failure's when:, and no list of ids "+
+		"has a not-found failure, so no batch with a refused middle item was planned: write one by hand", st.ID)
+}
+
+func (p *Plan) addIDBatch(lib *Library, st *chain.Step, c *RPCContract, m *catalog.Method, rf *catalog.Field, results *catalog.Field, listPath, verdict string) bool {
+	key, ok := namecase.LookupKey(st.Body, rf.Name)
+	items, _ := st.Body[key].([]any)
+	fc := c.Fields[rf.Name]
+	if !ok || len(items) == 0 || fc == nil || fc.From == "" {
+		return false
+	}
+	ref, err := ParseRef(fc.From)
+	text, isText := items[0].(string)
+	refs := allStepRefs(items[0])
+	if err != nil || !isText || !wholeReference(text) || len(refs) != 1 {
+		return false
+	}
+	prod := p.stepByID(refs[0][0])
+	if prod == nil || chain.IsReadOnlyCall(prod.Call) {
+		return false
+	}
+	failure, found := unknownIDFailure(notFoundFailures(lib, st.Call), rf.Name, ref, true)
+	if rpc, ac := p.actsAs(lib, st.Call, c); !found && ac != nil {
+		failure, found = unknownIDFailure(notFoundFailures(lib, rpc), ref.Path, ref, true)
+	}
+	if !found {
+		return false
+	}
+	probeID := p.freeStepID(st.ID + "_partial")
+	fresh := func(line int) string {
+		own := copyStep(prod, p.freeStepID(prod.ID+"_for_"+probeID))
+		own.Export = nil
+		own.Description = fmt.Sprintf("another %s, for line %d of %s alone.", shortRPC(prod.Call), line, probeID)
+		renameStepRefs(own, prod.ID, own.ID)
+		p.freshen(lib, own)
+		p.Chain.Steps = append(p.Chain.Steps, own)
+		p.giveOwnParents(&listTarget{own: p.parentsNotReused(lib, own)}, own, nil)
+		return strings.Replace(text, "${"+prod.ID+".", "${"+own.ID+".", 1)
+	}
+	first, last := fresh(0), fresh(2)
+	partial, reads := p.batchProbe(lib, st, m, key, results, listPath, verdict, "partial",
+		fmt.Sprintf("%s.1 names no record and is refused with %s on that line only; the lines around it are applied.", rf.Name, failure.Label()),
+		[]batchLine{{item: first}, {item: text + unknownIDSuffix, refused: &failure, unknown: true}, {item: last}})
+	p.note("step %s: %s sends three %s, each line its own %s, the middle one an id no record has (%s), refused with %s on that line "+
+		"only; it asserts each line's own verdict%s, so a batch that stops at the refused line or refuses the whole request fails",
+		st.ID, partial.ID, rf.Name, shortRPC(prod.Call), strings.TrimSpace(failure.When), failure.Label(), assertedBy(reads))
+	p.met[[2]string{st.Call, rf.Name}] = true
+	return true
+}
+
+func assertedBy(reads []*chain.Step) string {
+	if len(reads) == 0 {
+		return ""
+	}
+	return ", and " + stepIDList(reads) + " that what each applied line reports is what is stored"
 }
 
 func (p *Plan) batchProbe(lib *Library, st *chain.Step, m *catalog.Method, key string, results *catalog.Field, listPath, verdict, suffix, desc string,
@@ -128,8 +188,12 @@ func (p *Plan) batchProbe(lib *Library, st *chain.Step, m *catalog.Method, key s
 			continue
 		}
 		refused[i] = true
-		probe.Expect = append(probe.Expect, chain.Expectation{Path: at + verdict, NotEqual: okValue})
 		codes, _ := codeExpectations(results.Fields, at, *l.refused)
+		if f := *l.refused; len(codes) == 0 && f.Reason != "" && f.Code == 0 && !malformedFailure(f) {
+			probe.Expect = append(probe.Expect, chain.Expectation{Path: at + verdict, Equals: f.Reason})
+			continue
+		}
+		probe.Expect = append(probe.Expect, chain.Expectation{Path: at + verdict, NotEqual: okValue})
 		probe.Expect = append(probe.Expect, codes...)
 	}
 	probe.Expect = append(probe.Expect, chain.Expectation{Path: fmt.Sprintf("%s.%d", listPath, len(lines)), Exists: boolPtr(false)})
@@ -156,7 +220,7 @@ func (p *Plan) refusedLineReads(lib *Library, probe *chain.Step, lines []batchLi
 	before, after := []*chain.Step{}, []*chain.Step{}
 	seen := map[string]bool{}
 	for _, l := range lines {
-		if l.refused == nil {
+		if l.refused == nil || l.unknown {
 			continue
 		}
 		for _, ref := range allStepRefs(l.item) {

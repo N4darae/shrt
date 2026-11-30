@@ -270,6 +270,16 @@ func repeatedItems(fields []*catalog.Field) []string {
 	return out
 }
 
+func repeatedLists(fields []*catalog.Field) []string {
+	out := []string{}
+	for _, f := range fields {
+		if f.Repeated && f.MapKey == "" {
+			out = append(out, f.Name)
+		}
+	}
+	return out
+}
+
 func writeRef(c *RPCContract, name string, cat *catalog.Catalog) (Ref, bool) {
 	f := c.Fields[name]
 	if f == nil || f.From == "" {
@@ -347,14 +357,12 @@ func resolveEffects(rpc string, c *RPCContract, lib *Library, cat *catalog.Catal
 		}
 		switch {
 		case e.Is == EffectPerItem:
-			if !containsString(repeatedItems(in), k) {
+			if !containsString(repeatedLists(in), k) {
 				what := "is not a field of the request"
-				if f, ok := catalog.FieldAt(in, chain.SplitPath(k)); ok && f.Repeated {
-					what = "is a list of single values, and per_item needs a list of messages, each item its own fields"
-				} else if ok {
+				if _, ok := catalog.FieldAt(in, chain.SplitPath(k)); ok {
 					what = "is not a list"
 				}
-				fail("per_item: %q %s%s", k, what, suggest(k, repeatedItems(in)))
+				fail("per_item: %q %s%s", k, what, suggest(k, repeatedLists(in)))
 				continue
 			}
 			s.form = EffectPerItem

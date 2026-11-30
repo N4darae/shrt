@@ -42,7 +42,7 @@ rpcs:
 	t.Fatal("no Preview step planned")
 }
 
-func TestPerItemOnAListOfSingleValuesSaysWhyItIsRefused(t *testing.T) {
+func TestPerItemOnAListOfIDsIsAccepted(t *testing.T) {
 	o, err := contract.LoadOverlayBytes("test.yaml", []byte(`apiVersion: shrt/contract/v1
 domain: test
 rpcs:
@@ -50,17 +50,18 @@ rpcs:
         summary: Preview a batch of things.
         effects:
             lines: per_item
+            amount: per_item
 `))
 	if err != nil {
 		t.Fatal(err)
 	}
+	refused := []string{}
 	for _, is := range contract.LintAll(contract.NewLibrary([]*contract.Overlay{o}), catalogtest.Batch(), nil) {
 		if strings.Contains(is.Message, "per_item") {
-			if !strings.Contains(is.Message, `"lines" is a list of single values`) {
-				t.Fatalf("the refusal says what is wrong with lines: %s", is.Message)
-			}
-			return
+			refused = append(refused, is.Message)
 		}
 	}
-	t.Fatal("per_item on a list of single values is refused")
+	if len(refused) != 1 || !strings.Contains(refused[0], `"amount" is not a field`) {
+		t.Fatalf("per_item on lines, a list of ids, is accepted, and only amount, which the request lacks, is refused: %q", refused)
+	}
 }
