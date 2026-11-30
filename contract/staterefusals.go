@@ -126,6 +126,32 @@ func failureState(f Failure, values []string, short map[string]string) string {
 	return ""
 }
 
+func statesOf(f Failure, values []string, short map[string]string, noun string) []string {
+	words := strings.Join(namecase.Words(noun), `\s+`)
+	if words == "" {
+		return failureStates(f, values, short)
+	}
+	listed := regexp.MustCompile(`(?i)\b` + words + `\s+(?:is|are|was|were|has\s+been|becomes|remains)\s+(?:not\s+)?(?:already\s+)?(?:in\s+)?([A-Za-z_]+(?:\s*(?:,\s*or|,|or|and)\s*[A-Za-z_]+)*)`)
+	named := map[string]bool{}
+	for _, m := range listed.FindAllStringSubmatch(f.When, -1) {
+		for _, w := range regexp.MustCompile(`[A-Za-z_]+`).FindAllString(m[1], -1) {
+			named[strings.ToUpper(w)] = true
+		}
+	}
+	out := []string{}
+	for _, v := range values {
+		before := regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(short[v]) + `\s+` + words + `\b`)
+		whole := regexp.MustCompile(`\b` + regexp.QuoteMeta(v) + `\b`)
+		if named[strings.ToUpper(short[v])] || named[v] || before.MatchString(f.When) || whole.MatchString(f.When) {
+			out = append(out, v)
+		}
+	}
+	if len(out) > 0 || strings.TrimSpace(f.When) != "" && len(failureStates(Failure{When: f.When}, values, short)) > 0 {
+		return out
+	}
+	return failureStates(f, values, short)
+}
+
 func failureStates(f Failure, values []string, short map[string]string) []string {
 	out := []string{}
 	for _, v := range values {
@@ -189,13 +215,16 @@ func (p *Plan) probeStateRefusals(lib *Library, isTarget func(*chain.Step) bool)
 			if pc, ok := lib.Get(e.producer.Call); ok {
 				initial = stateIn([]string{pc.Exports[e.carrier], pc.Exports[e.idPath], pc.Summary}, values, short)
 			}
+			if initial == "" {
+				initial = p.inferredInitial(lib, st, e.producer, e.carrier, values, short)
+			}
 			var transitions []transition
 			for _, f := range lib.AllFailures(st.Call) {
 				if !probeable(f) {
 					continue
 				}
-				states := failureStates(f, values, short)
-				if len(states) == 0 || len(states) == 1 && states[0] == initial {
+				states := statesOf(f, values, short, e.carrier)
+				if len(states) == 0 {
 					continue
 				}
 				if transitions == nil {
@@ -205,14 +234,25 @@ func (p *Plan) probeStateRefusals(lib *Library, isTarget func(*chain.Step) bool)
 					}
 					transitions, _ = p.transitionsFor(lib, t, e.producer, values, short, initial)
 				}
-				move, state := moveTo(transitions, states, initial)
-				if move == nil {
+				planned, unreached := false, ""
+				for _, state := range states {
+					if state == initial {
+						p.addStateRefusal(lib, st, m, e, f, transition{value: state}, short)
+						planned = true
+						continue
+					}
+					if move, _ := moveTo(transitions, []string{state}, initial); move != nil {
+						p.addStateRefusal(lib, st, m, e, f, *move, short)
+						planned = true
+					} else if unreached == "" {
+						unreached = state
+					}
+				}
+				if !planned && unreached != "" {
 					p.note("step %s: its contract declares %s for %s in %s, but no write rpc in the contracts says it moves "+
 						"%s there (a summary or export naming %s), so no fixture is put in that state to probe it",
-						st.ID, f.Label(), withArticle(e.carrier), short[state], withArticle(e.carrier), short[state])
-					continue
+						st.ID, f.Label(), withArticle(e.carrier), short[unreached], withArticle(e.carrier), short[unreached])
 				}
-				p.addStateRefusal(lib, st, m, e, f, *move, short)
 			}
 		}
 	}
@@ -228,6 +268,11 @@ func (p *Plan) addStateRefusal(lib *Library, st *chain.Step, m *catalog.Method, 
 	p.assertEcho(fixture)
 	fixtureID := "${" + fixture.ID + "." + e.idPath + "}"
 
+	if move.method == nil {
+		fixture.Description = fmt.Sprintf("as %s, a %s of its own for %s to find still %s.", e.producer.ID, e.carrier, st.ID, short[move.value])
+		p.refuseIn(lib, st, m, e, f, fixture, nil, short[move.value])
+		return
+	}
 	body := catalog.ScaffoldWith(move.method.Input(), catalog.ScaffoldOptions{})
 	setBodyPath(body, move.field, fixtureID)
 	moved := &chain.Step{
@@ -246,7 +291,12 @@ func (p *Plan) addStateRefusal(lib *Library, st *chain.Step, m *catalog.Method, 
 		contractValues(moved.Body, move.contract, move.method)
 		setBodyPath(moved.Body, move.field, fixtureID)
 	}
+	p.refuseIn(lib, st, m, e, f, fixture, moved, short[move.value])
+}
 
+func (p *Plan) refuseIn(lib *Library, st *chain.Step, m *catalog.Method, e stateEntity, f Failure, fixture, moved *chain.Step, state string) {
+	label := strings.ToLower(state)
+	fixtureID := "${" + fixture.ID + "." + e.idPath + "}"
 	refused := copyStep(st, p.freeStepID(st.ID+"_when_"+label))
 	refused.Export = nil
 	if !chain.IsReadOnlyCall(st.Call) {
@@ -259,17 +309,60 @@ func (p *Plan) addStateRefusal(lib *Library, st *chain.Step, m *catalog.Method, 
 	}
 	refused.Expect = refusalOf(m, f)
 	refused.Description = fmt.Sprintf("on %s already %s: refused with %s (%s), and nothing it would have changed moves.",
-		withArticle(e.carrier), short[move.value], f.Label(), strings.TrimSpace(f.When))
+		withArticle(e.carrier), state, f.Label(), strings.TrimSpace(f.When))
 	if p.moved == nil {
 		p.moved = map[string]bool{}
 	}
 	p.moved[fixture.ID] = true
-	p.Chain.Steps = append(p.Chain.Steps, fixture, moved)
+	p.Chain.Steps = append(p.Chain.Steps, fixture)
+	if p.stateFixtures == nil {
+		p.stateFixtures = map[string]int{}
+	}
+	if p.stateFixtures[e.producer.ID]++; p.stateFixtures[e.producer.ID] > 1 {
+		p.giveOwnParents(&listTarget{own: p.parentsNotReused(lib, fixture)}, fixture, nil)
+	}
+	how := fmt.Sprintf("leaves a fresh %s in it, as %s makes one,", e.carrier, e.producer.ID)
+	if moved != nil {
+		p.Chain.Steps = append(p.Chain.Steps, moved)
+		how = fmt.Sprintf("moves a fresh %s there with %s and", e.carrier, moved.ID)
+	}
 	p.Chain.Steps = append(p.Chain.Steps, p.guardUnchanged(lib, []*chain.Step{refused}, refused.ID)...)
-	p.note("step %s: its contract declares %s for %s in %s, so %s moves a fresh %s there with %s and %s expects exactly "+
+	p.note("step %s: its contract declares %s for %s in %s, so %s %s %s expects exactly "+
 		"%s, the reads around it asserting the %s and what it holds unchanged: a backend that answers another code, or "+
-		"acts on the %s anyway, fails", st.ID, f.Label(), withArticle(e.carrier), short[move.value], fixture.ID, e.carrier, moved.ID,
+		"acts on the %s anyway, fails", st.ID, f.Label(), withArticle(e.carrier), state, fixture.ID, how,
 		refused.ID, f.Label(), e.carrier, e.carrier)
+}
+
+func (p *Plan) inferredInitial(lib *Library, st, producer *chain.Step, noun string, values []string, short map[string]string) string {
+	after := false
+	for _, s := range p.Chain.Steps {
+		if s == producer {
+			after = true
+			continue
+		}
+		if !after || s == st || chain.IsReadOnlyCall(s.Call) || isRefusalStep(s) || !readsStep(s, producer.ID) {
+			continue
+		}
+		refused := map[string]bool{}
+		for _, f := range lib.AllFailures(s.Call) {
+			if probeable(f) {
+				for _, v := range statesOf(f, values, short, noun) {
+					refused[v] = true
+				}
+			}
+		}
+		left := []string{}
+		for _, v := range values {
+			if !refused[v] {
+				left = append(left, v)
+			}
+		}
+		if len(left) == 1 && len(refused) > 0 {
+			return left[0]
+		}
+		return ""
+	}
+	return ""
 }
 
 func refusalOf(m *catalog.Method, f Failure) []chain.Expectation {
@@ -284,4 +377,26 @@ func withArticle(noun string) string {
 		return "an " + noun
 	}
 	return "a " + noun
+}
+
+var alreadyHeld = regexp.MustCompile(`(?i)\balready\b`)
+
+func (p *Plan) parentsNotReused(lib *Library, st *chain.Step) []string {
+	out := []string{}
+	for _, f := range lib.AllFailures(canonicalCall(p.cat, st.Call)) {
+		if f.Field == "" || !probeable(f) {
+			continue
+		}
+		if _, unique := uniquenessNoun(f); !unique && !strings.HasPrefix(camelReason(f.Reason), "Already") && !alreadyHeld.MatchString(f.When) {
+			continue
+		}
+		v, _ := bodyValue(st.Body, f.Field)
+		text, _ := v.(string)
+		if src, ok := refSource(text); ok && !containsString(out, src) {
+			if parent := p.stepByID(src); parent != nil && !chain.IsReadOnlyCall(parent.Call) {
+				out = append(out, src)
+			}
+		}
+	}
+	return out
 }

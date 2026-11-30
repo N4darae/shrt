@@ -115,7 +115,7 @@ func (p *Plan) restoredRecord(lib *Library, st *chain.Step, c *RPCContract, src,
 		refused := map[string]bool{}
 		for _, f := range lib.AllFailures(src) {
 			if probeable(f) {
-				for _, v := range failureStates(f, values, short) {
+				for _, v := range statesOf(f, values, short, e.carrier) {
 					refused[v] = true
 				}
 			}

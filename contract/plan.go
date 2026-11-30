@@ -42,6 +42,8 @@ type Plan struct {
 	gaps     map[string]string
 	met      map[[2]string]bool
 	moved    map[string]bool
+
+	stateFixtures map[string]int
 }
 
 type PlanOptions struct {

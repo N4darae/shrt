@@ -153,3 +153,29 @@ func TestPlanDoesNotPrepareARecordItMovedIntoTheStateTheTargetMustRefuse(t *test
 		}
 	}
 }
+
+func TestPlanRefusesEveryNamedStateItCanReachIncludingTheOneTheRecordStartsIn(t *testing.T) {
+	path, ok := chain.EnvelopePath(), chain.EnvelopeOK()
+	contract.ApplyConventions(nil, "result.code", "SUCCESS")
+	t.Cleanup(func() { contract.ApplyConventions(nil, path, ok) })
+	overlay := strings.Replace(flatStatesOverlay, "when: the booking is BOOKING_STATUS_CANCELLED",
+		"when: the booking is BOOKING_STATUS_BOOKED or BOOKING_STATUS_CANCELLED", 1)
+	overlay = strings.Replace(overlay, "summary: books a slot", "summary: books a slot, leaving a BOOKING_STATUS_BOOKED booking", 1)
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/Attend", libraryFrom(t, overlay), catalogtest.Flat(), "attend")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"attend_when_booked", "attend_when_cancelled"} {
+		if _, ok := p.Chain.Step(id); !ok {
+			t.Fatalf("INVALID_STATE names BOOKED, the state Book leaves a booking in, and CANCELLED, which Cancel reaches, so "+
+				"both are probed; no %s:\n%s", id, strings.Join(p.Notes, "\n"))
+		}
+	}
+	booked, _ := p.Chain.Step("attend_when_booked")
+	fixture := strings.TrimSuffix(strings.TrimPrefix(fmt.Sprint(booked.Body["booking_id"]), "${"), ".booking_id}")
+	for _, st := range p.Chain.Steps {
+		if st.ID != booked.ID && !strings.HasPrefix(st.Call, "shrt.flat.v1.ScheduleService/Get") && strings.Contains(fmt.Sprint(st.Body), "${"+fixture+".") {
+			t.Fatalf("%s is a fresh booking for attend_when_booked, so nothing but reads may act on it: %s does", fixture, st.ID)
+		}
+	}
+}
