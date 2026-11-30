@@ -305,3 +305,30 @@ func TestTheGateStopsRetryingOnceTwoRetriesInARowHadNoVerdict(t *testing.T) {
 		t.Fatalf("two chains are retried, then no more once both retries had no verdict either: %v", got)
 	}
 }
+
+func TestTheGateLeavesOutTheChainAProfileRunsAsItsSetup(t *testing.T) {
+	f := gateWorkspace(t, nil)
+	raw, err := os.ReadFile(".shrt/config.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, ".shrt/config.yaml", string(raw)+`auth:
+    call: shrt.test.v1.AuthService/Login
+    body: {username: u, password: p}
+    token_path: access_token
+    profiles:
+        other:
+            call: shrt.test.v1.AuthService/Login
+            body: {username: o, password: q}
+            setup: cli-unique
+`)
+	out, code := runGateOut(t)
+	if code != 0 || !strings.Contains(out, "skip       cli-unique: setup chain of auth profile other") || strings.Contains(out, "PASS       cli-unique") {
+		t.Fatalf("cli-unique creates the account profile other logs in as, so the gate does not run it as a test:\n%s", out)
+	}
+	for _, call := range f.calls {
+		if strings.Contains(strings.Join(call, " "), "cli-unique") {
+			t.Fatalf("the gate ran the setup chain: %v", call)
+		}
+	}
+}

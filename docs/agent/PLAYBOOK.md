@@ -228,7 +228,7 @@ re-sent (`auth_retry: resent`); a write refused with an already accepted token i
 
 - A second principal is a named profile under `auth.profiles`; put `auth: <profile>` on the step.
   When the backend starts empty, give the profile `setup: <chain>`, a chain that creates its
-  account: a refused login runs it once and logs in again.
+  account: a refused login runs it once and logs in again, and `gate` does not run it as a test.
 - A principal the chain creates (register, then log in) is used with
   `auth_token: ${<login step>.<token path>}` on each step that acts as it.
 - A login step is optional. It needs no `skip_auth`, and seeds a profile's token only when it sent

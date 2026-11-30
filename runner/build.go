@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -288,8 +287,8 @@ func runSetup(ctx context.Context, cfg *config.Config, cat *catalog.Catalog, nam
 		return fmt.Errorf("setup chain %s: %w", name, err)
 	}
 	vars := map[string]any{}
-	if len(c.UnusedVarNames(map[string]any{"tag": ""})) == 0 {
-		vars["tag"] = "setup-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	if len(c.UnusedVarNames(map[string]any{chain.RunTagVar: ""})) == 0 {
+		vars[chain.RunTagVar] = chain.NewRunTag()
 	}
 	opts.Vars = c.CoerceVars(vars)
 	rec, err := r.Run(ctx, c, opts)

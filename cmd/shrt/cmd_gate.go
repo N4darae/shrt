@@ -1133,8 +1133,18 @@ func gateChains(e *env, only []string) ([]*gateChain, error) {
 			return nil, fmt.Errorf("no chain or safe spot named %q", n)
 		}
 	}
+	setups := map[string]string{}
+	for profile, auth := range e.cfg.AuthProfiles() {
+		if auth != nil && strings.TrimSpace(auth.Setup) != "" {
+			setups[strings.TrimSpace(auth.Setup)] = profile
+		}
+	}
 	names := make([]string, 0, len(byName))
 	for n := range byName {
+		if profile, setup := setups[n]; setup && len(only) == 0 {
+			fmt.Printf("skip       %s: setup chain of auth profile %s, run when that login is refused\n", n, profile)
+			continue
+		}
 		if len(only) == 0 || containsName(only, n) {
 			names = append(names, n)
 		}
