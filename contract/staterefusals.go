@@ -131,14 +131,26 @@ func statesOf(f Failure, values []string, short map[string]string, noun string) 
 	if words == "" {
 		return failureStates(f, values, short)
 	}
-	listed := regexp.MustCompile(`(?i)\b` + words + `\s+(?:is|are|was|were|has\s+been|becomes|remains)\s+(?:not\s+)?(?:already\s+)?(?:in\s+)?([A-Za-z_]+(?:\s*(?:,\s*or|,|or|and)\s*[A-Za-z_]+)*)`)
-	named := map[string]bool{}
+	listed := regexp.MustCompile(`(?i)\b` + words + `\s+(?:is|are|was|were|has\s+been|becomes|remains)\s+(not\s+)?(?:already\s+)?(?:in\s+)?([A-Za-z_]+(?:\s*(?:,\s*or|,|or|and)\s*[A-Za-z_]+)*)`)
+	named, negated := map[string]bool{}, map[string]bool{}
 	for _, m := range listed.FindAllStringSubmatch(f.When, -1) {
-		for _, w := range regexp.MustCompile(`[A-Za-z_]+`).FindAllString(m[1], -1) {
-			named[strings.ToUpper(w)] = true
+		for _, w := range regexp.MustCompile(`[A-Za-z_]+`).FindAllString(m[2], -1) {
+			if m[1] != "" {
+				negated[strings.ToUpper(w)] = true
+			} else {
+				named[strings.ToUpper(w)] = true
+			}
 		}
 	}
 	out := []string{}
+	if len(negated) > 0 && len(named) == 0 {
+		for _, v := range values {
+			if !negated[strings.ToUpper(short[v])] && !negated[v] {
+				out = append(out, v)
+			}
+		}
+		return out
+	}
 	for _, v := range values {
 		before := regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(short[v]) + `\s+` + words + `\b`)
 		whole := regexp.MustCompile(`\b` + regexp.QuoteMeta(v) + `\b`)
@@ -153,11 +165,20 @@ func statesOf(f Failure, values []string, short map[string]string, noun string) 
 }
 
 func failureStates(f Failure, values []string, short map[string]string) []string {
-	out := []string{}
+	out, not := []string{}, []string{}
 	for _, v := range values {
-		re := regexp.MustCompile(`(?i)\b(?:` + regexp.QuoteMeta(short[v]) + `|` + regexp.QuoteMeta(v) + `)\b`)
-		if re.MatchString(f.When) {
+		name := `(?:` + regexp.QuoteMeta(short[v]) + `|` + regexp.QuoteMeta(v) + `)\b`
+		if regexp.MustCompile(`(?i)\bnot\s+(?:in\s+)?(?:[A-Za-z_]+\s*(?:,|or)\s*)*` + name).MatchString(f.When) {
+			not = append(not, v)
+		} else if regexp.MustCompile(`(?i)\b` + name).MatchString(f.When) {
 			out = append(out, v)
+		}
+	}
+	if len(not) > 0 && len(out) == 0 {
+		for _, v := range values {
+			if !containsString(not, v) {
+				out = append(out, v)
+			}
 		}
 	}
 	if len(out) > 0 {
