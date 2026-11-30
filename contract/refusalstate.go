@@ -183,7 +183,7 @@ func (p *Plan) shortageFailure(lib *Library, st *chain.Step) (*catalog.Method, F
 		return nil, Failure{}, false
 	}
 	for _, f := range lib.AllFailures(st.Call) {
-		if shortReason.MatchString(f.Reason) || shortWhen.MatchString(f.When) {
+		if !malformedFailure(f) && (shortReason.MatchString(f.Reason) || shortWhen.MatchString(f.When)) {
 			return m, f, true
 		}
 	}

@@ -64,3 +64,22 @@ func TestPlanUsesUpALevelTheContractRefusesAtZeroAndCallsOnceMore(t *testing.T) 
 			slot, fills, refused, ids, strings.Join(p.Notes, "\n"))
 	}
 }
+
+func TestPlanDoesNotTakeAMalformedRequestForAShortage(t *testing.T) {
+	overlay := strings.Replace(flatSlotsOverlay, `        summary: creates a doctor
+        required: [full_name]`, `        summary: creates a doctor
+        required: [full_name]
+        failures:
+            - reason: INVALID_ARGUMENT
+              field: full_name
+              when: full_name is empty or more than 80 characters`, 1)
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/CreateDoctor", libraryFrom(t, overlay), catalogtest.Flat(), "doc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range p.GapNotes() {
+		if strings.Contains(g, "no quantity field") {
+			t.Fatalf("more than 80 characters is a malformed name, not more than there is of something: %s", g)
+		}
+	}
+}
