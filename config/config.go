@@ -64,6 +64,7 @@ type Auth struct {
 	SkipCalls   []string         `yaml:"skip_calls,omitempty"`
 	LeewaySecs  int              `yaml:"leeway_seconds,omitempty"`
 	Calls       []string         `yaml:"calls,omitempty"`
+	Setup       string           `yaml:"setup,omitempty"`
 	Profiles    map[string]*Auth `yaml:"profiles,omitempty"`
 }
 
@@ -269,6 +270,25 @@ func (c *Config) Abs(rel string) string {
 
 func (c *Config) AuthHeader() (string, string) {
 	return c.Auth.HeaderScheme()
+}
+
+func (c *Config) WithoutSetups() *Config {
+	out := *c
+	if c.Auth == nil {
+		return &out
+	}
+	auth := *c.Auth
+	auth.Setup = ""
+	auth.Profiles = map[string]*Auth{}
+	for name, p := range c.Auth.Profiles {
+		if p != nil {
+			cp := *p
+			cp.Setup = ""
+			auth.Profiles[name] = &cp
+		}
+	}
+	out.Auth = &auth
+	return &out
 }
 
 func (c *Config) AuthProfiles() map[string]*Auth {

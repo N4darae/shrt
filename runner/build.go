@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -99,6 +100,9 @@ func authRouter(cfg *config.Config, cat *catalog.Catalog, invoke transport.Handl
 		spec.Target = strings.TrimRight(strings.TrimSpace(cfg.Target.BaseURL), "/")
 		if host := strings.TrimSpace(cfg.Target.HostOverride); host != "" {
 			spec.Target += " host=" + host
+		}
+		if setup := strings.TrimSpace(auth.Setup); setup != "" {
+			spec.Setup = func(ctx context.Context) error { return runSetup(ctx, cfg, cat, setup, name) }
 		}
 		src := transport.NewLoginTokenSource(*spec, invoke)
 		if cfg.Root != "" && os.Getenv("SHRT_TOKEN_CACHE") != "0" {
@@ -272,4 +276,29 @@ func NewFromConfig(ctx context.Context, cfg *config.Config, cat *catalog.Catalog
 		BuildHeader:    strings.TrimSpace(cfg.Target.BuildHeader),
 	}
 	return r, Options{Volatile: cfg.Volatile, Redact: cfg.Redact}, nil
+}
+
+func runSetup(ctx context.Context, cfg *config.Config, cat *catalog.Catalog, name, profile string) error {
+	c, err := chain.Resolve(cfg.Abs(cfg.Paths.Chains), name)
+	if err != nil {
+		return fmt.Errorf("setup chain %s: %w", name, err)
+	}
+	r, opts, err := NewFromConfig(ctx, cfg.WithoutSetups(), cat)
+	if err != nil {
+		return fmt.Errorf("setup chain %s: %w", name, err)
+	}
+	vars := map[string]any{}
+	if len(c.UnusedVarNames(map[string]any{"tag": ""})) == 0 {
+		vars["tag"] = "setup-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	}
+	opts.Vars = c.CoerceVars(vars)
+	rec, err := r.Run(ctx, c, opts)
+	if err != nil {
+		return fmt.Errorf("setup chain %s: %w", name, err)
+	}
+	if !rec.Passed() {
+		return fmt.Errorf("setup chain %s did not pass (%s): shrt run %s says why", name, rec.Status, name)
+	}
+	fmt.Fprintf(os.Stderr, "ran setup chain %s: the login of auth profile %s was refused, so the chain ran and the login is tried again\n", name, profile)
+	return nil
 }

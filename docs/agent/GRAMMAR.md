@@ -293,6 +293,7 @@ Produced by resolving each form against a fixture scope:
 | `skip_calls` | list of string |  | Calls that carry no token. Read only at the top level of `auth:`. |
 | `leeway_seconds` | int |  | Re-login this many seconds before expiry. Defaults to 60. |
 | `calls` | list of string |  | Glob patterns of calls this profile owns, e.g. `acme.partner.*`. |
+| `setup` | string |  | A chain that creates the account this profile logs in as, e.g. one that registers `${env.PATIENT_EMAIL}`. When the login is refused, shrt runs it once, with no setup of its own, and logs in again. Not inherited by other profiles. |
 | `profiles` | map string → auth |  | Named additional principals, each with its own token cache; a step picks one with `auth:`. |
 
 ### `paths`

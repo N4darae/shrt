@@ -36,6 +36,7 @@ type AuthSpec struct {
 	Header       string
 	Scheme       string
 	Leeway       time.Duration
+	Setup        func(ctx context.Context) error
 }
 
 type LoginTokenSource struct {
@@ -52,6 +53,7 @@ type LoginTokenSource struct {
 	fromCache    bool
 	accepted     bool
 	logins       int
+	setupRan     bool
 	cachePath    string
 	cacheProfile string
 }
@@ -180,9 +182,22 @@ func (s *LoginTokenSource) whose() string {
 }
 
 func (s *LoginTokenSource) login(ctx context.Context) (string, error) {
+	token, refused, err := s.loginOnce(ctx)
+	if err == nil || !refused || s.spec.Setup == nil || s.setupRan {
+		return token, err
+	}
+	s.setupRan = true
+	if serr := s.spec.Setup(ctx); serr != nil {
+		return "", fmt.Errorf("%w\n       auth profile %q names a setup chain for this, and it failed, so the login was not tried again: %v", err, s.spec.Profile, serr)
+	}
+	token, _, err = s.loginOnce(ctx)
+	return token, err
+}
+
+func (s *LoginTokenSource) loginOnce(ctx context.Context) (string, bool, error) {
 	body, err := s.spec.Body()
 	if err != nil {
-		return "", fmt.Errorf("auth body: %w", err)
+		return "", false, fmt.Errorf("auth body: %w", err)
 	}
 	var res *Result
 	var sentAt time.Time
@@ -190,19 +205,19 @@ func (s *LoginTokenSource) login(ctx context.Context) (string, error) {
 		sentAt = time.Now()
 		res, err = s.invoke(ctx, &Call{Procedure: s.spec.Procedure, Body: body})
 		if err != nil {
-			return "", fmt.Errorf("auth login: %w", err)
+			return "", false, fmt.Errorf("auth login: %w", err)
 		}
 		if res.Error == nil || res.Error.Code != "resource_exhausted" || attempt >= loginRetryAttempts {
 			break
 		}
 		select {
 		case <-ctx.Done():
-			return "", ctx.Err()
+			return "", false, ctx.Err()
 		case <-time.After(s.loginBackoff()):
 		}
 	}
 	if res.Error != nil {
-		return "", fmt.Errorf("auth login rejected: %w", res.Error)
+		return "", res.Error.Code != "resource_exhausted", fmt.Errorf("auth login rejected: %w", res.Error)
 	}
 	raw := res.Body
 	if s.spec.Canonicalize != nil {
@@ -212,11 +227,11 @@ func (s *LoginTokenSource) login(ctx context.Context) (string, error) {
 	}
 	var payload map[string]any
 	if err := json.Unmarshal(raw, &payload); err != nil {
-		return "", fmt.Errorf("auth login response is not JSON: %w", err)
+		return "", false, fmt.Errorf("auth login response is not JSON: %w", err)
 	}
 	token, ok := lookupString(payload, s.spec.TokenPath)
 	if !ok || token == "" {
-		return "", &LoginAnswerError{Answer: payload, text: fmt.Sprintf("auth login response has no token at %q; the backend answered %s%s",
+		return "", true, &LoginAnswerError{Answer: payload, text: fmt.Sprintf("auth login response has no token at %q; the backend answered %s%s",
 			s.spec.TokenPath, excerpt(raw, 300), s.whose())}
 	}
 	s.token = token
@@ -231,7 +246,7 @@ func (s *LoginTokenSource) login(ctx context.Context) (string, error) {
 	}
 	s.logins++
 	s.writeCache(cachedToken{Token: s.token, ExpiresAt: s.expiresAt, IssuedAt: s.issuedAt, SentAt: s.sentAt})
-	return token, nil
+	return token, false, nil
 }
 
 func Expiry(n int64, issued time.Time) time.Time {

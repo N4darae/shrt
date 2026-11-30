@@ -152,6 +152,7 @@ var notes = map[string]string{
 	"Auth.skip_calls":     "Calls that carry no token. Read only at the top level of `auth:`.",
 	"Auth.leeway_seconds": "Re-login this many seconds before expiry. Defaults to 60.",
 	"Auth.calls":          "Glob patterns of calls this profile owns, e.g. `acme.partner.*`.",
+	"Auth.setup":          "A chain that creates the account this profile logs in as, e.g. one that registers `${env.PATIENT_EMAIL}`. When the login is refused, shrt runs it once, with no setup of its own, and logs in again. Not inherited by other profiles.",
 	"Auth.profiles":       "Named additional principals, each with its own token cache; a step picks one with `auth:`.",
 
 	"Descriptor.file":   "The compiled `FileDescriptorSet`.",
