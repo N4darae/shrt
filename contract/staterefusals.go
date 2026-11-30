@@ -2,7 +2,9 @@ package contract
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/N4darae/shrt/catalog"
@@ -409,18 +411,35 @@ var alreadyHeld = regexp.MustCompile(`(?i)\balready\b`)
 func (p *Plan) parentsNotReused(lib *Library, st *chain.Step) []string {
 	out := []string{}
 	for _, f := range lib.AllFailures(canonicalCall(p.cat, st.Call)) {
-		if f.Field == "" || !probeable(f) {
+		if !probeable(f) {
 			continue
 		}
 		if _, unique := uniquenessNoun(f); !unique && !strings.HasPrefix(camelReason(f.Reason), "Already") && !alreadyHeld.MatchString(f.When) {
 			continue
 		}
-		v, _ := bodyValue(st.Body, f.Field)
-		text, _ := v.(string)
-		if src, ok := refSource(text); ok && !containsString(out, src) {
-			if parent := p.stepByID(src); parent != nil && !chain.IsReadOnlyCall(parent.Call) {
-				out = append(out, src)
+		fields := []string{f.Field}
+		if f.Field == "" {
+			fields = nounsNamed(st.Body, f.When)
+		}
+		for _, field := range fields {
+			v, _ := bodyValue(st.Body, field)
+			text, _ := v.(string)
+			if src, ok := refSource(text); ok && !containsString(out, src) {
+				if parent := p.stepByID(src); parent != nil && !chain.IsReadOnlyCall(parent.Call) {
+					out = append(out, src)
+				}
 			}
+		}
+	}
+	return out
+}
+
+func nounsNamed(body map[string]any, when string) []string {
+	out := []string{}
+	for _, key := range slices.Sorted(maps.Keys(body)) {
+		noun := strings.TrimSuffix(strings.TrimSuffix(key, "_id"), "Id")
+		if noun != key && mentionsField(when, noun) {
+			out = append(out, key)
 		}
 	}
 	return out

@@ -80,3 +80,23 @@ func TestPlanSendsNoBatchOfIDsWithoutANotFoundFailure(t *testing.T) {
 		t.Fatal("nothing declares what an unknown booking id answers, so no line of a batch can be expected refused")
 	}
 }
+
+func TestEachRecordOfAnIDBatchGetsAParentOfItsOwnWhenAnAlreadyFailureNamesIt(t *testing.T) {
+	overlay := strings.Replace(idBatchOverlay(), `        exports:
+            booking_id: the booking made`, `        failures:
+            - reason: ALREADY_BOOKED
+              when: the caller already holds a booking in this slot
+        exports:
+            booking_id: the booking made`, 1)
+	p := planIDBatch(t, overlay)
+	slots := map[string]bool{}
+	for _, st := range p.Chain.Steps {
+		if st.Call == "shrt.flat.v1.ScheduleService/Book" && strings.Contains(st.ID, "partial") {
+			slots[fmt.Sprint(st.Body["slot_id"])] = true
+		}
+	}
+	if len(slots) != 2 || slots["${open_slot.slot_id}"] {
+		t.Fatalf("Book is refused when the caller already holds a booking in this slot, so each booking of the batch "+
+			"books a slot of its own: %v", slots)
+	}
+}
