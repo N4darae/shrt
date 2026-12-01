@@ -2,6 +2,7 @@ package contract
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"regexp"
 	"strconv"
@@ -63,6 +64,9 @@ func (p *Plan) assertOutcomes(lib *Library) {
 			st.Expect = append(st.Expect, extra...)
 			ids = append(ids, st.ID)
 		}
+		if aliasOf[st.ID] == "" && p.isTargetStep(st.ID) {
+			p.noteConditionalFacts(st, m, c)
+		}
 	}
 	if len(ids) > 0 {
 		p.note("%s %s %s what %s contract declares beyond the verdict: "+
@@ -97,6 +101,23 @@ func withAliasFacts(c *RPCContract, alias string) (*RPCContract, bool) {
 		merged.Terminal[name] = text
 	}
 	return &merged, true
+}
+
+func (p *Plan) noteConditionalFacts(st *chain.Step, m *catalog.Method, c *RPCContract) {
+	unasserted := []string{}
+	for _, name := range DeclaredFacts(c) {
+		text := c.Exports[name] + " " + c.Terminal[name]
+		if f := fieldByName(catalog.DescribeMessage(m.Output()).Fields, name); f == nil || f.Repeated || f.Kind == "message" ||
+			!conditionalClause.MatchString(text) || hasExpectOn(st, f.Name) {
+			continue
+		}
+		unasserted = append(unasserted, fmt.Sprintf("%s (%s)", name, strings.TrimSpace(text)))
+	}
+	if len(unasserted) > 0 {
+		p.gap("step %s: %s %s only in some cases, so nothing asserts %s: give the rpc an alias whose fields set that case up "+
+			"and state the value there (aliases.<name>.terminal: or exports:), and plan <rpc>@<name>", st.ID,
+			strings.Join(unasserted, ", "), pluralVerb(len(unasserted), "holds", "hold"), pluralVerb(len(unasserted), "it", "them"))
+	}
 }
 
 func aliasIDs(m *catalog.Method, a *AliasContract) []chain.Expectation {

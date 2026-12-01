@@ -127,3 +127,21 @@ func TestPlanAssertsANumberTheContractSaysIsMoreThanZero(t *testing.T) {
 	}
 	t.Fatalf("AddStock says qty_on_hand is more than 0 after the add, so the plan asserts qty_on_hand > 0: %+v", st.Expect)
 }
+
+func TestPlanPointsAConditionalFactNothingAssertsAtAnAlias(t *testing.T) {
+	chain.SetEnvelope("status.code", "SUCCESS")
+	defer chain.SetEnvelope("", "")
+	overlay := strings.Replace(factsOverlay, `        summary: Adds stock.`, `        summary: Stocks a product.`, 1)
+	overlay = strings.Replace(overlay, `qty_on_hand: the level after the add`, `qty_on_hand: 0 when the product is retired, else the level after`, 1)
+	p, err := contract.BuildPlan(shopAddStock, shopLibrary(t, overlay), catalogtest.Shop(), "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range p.Notes {
+		if strings.Contains(n, "qty_on_hand (0 when the product is retired, else the level after) holds only in some cases") &&
+			strings.Contains(n, "aliases.<name>.terminal") {
+			return
+		}
+	}
+	t.Fatalf("qty_on_hand holds only when the product is retired, and nothing asserts it, so a gap points at an alias:\n%s", strings.Join(p.Notes, "\n"))
+}
