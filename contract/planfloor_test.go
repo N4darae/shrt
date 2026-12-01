@@ -62,6 +62,55 @@ func TestAnEffectOnANumberTheRpcAnswersButNoWiredRecordHoldsSaysWhy(t *testing.T
 	t.Fatal("an increase on a record no request field names is refused")
 }
 
+const aliasFactsOverlay = `        aliases:
+            restock:
+                note: a restock always leaves some on hand
+                fields:
+                    qty:
+                        value: "7"
+                terminal:
+                    qty_on_hand: more than 0 after a restock
+`
+
+func TestPlanAssertsWhatAnAliasSaysOfItsOwnStep(t *testing.T) {
+	chain.SetEnvelope("status.code", "SUCCESS")
+	defer chain.SetEnvelope("", "")
+	overlay := strings.Replace(factsOverlay, `        terminal:
+            qty_on_hand: the level after the add`, aliasFactsOverlay+`        terminal:
+            qty_on_hand: the level after the add`, 1)
+	p, err := contract.BuildPlan(shopAddStock+"@restock", shopLibrary(t, overlay), catalogtest.Shop(), "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gt := map[string]bool{}
+	for _, st := range p.Chain.Steps {
+		for _, e := range st.Expect {
+			if e.Path == "qty_on_hand" && fmt.Sprint(e.Gt) == "0" {
+				gt[st.ID] = true
+			}
+		}
+	}
+	if !gt["add_stock_restock"] || len(gt) != 1 {
+		ids := []string{}
+		for _, st := range p.Chain.Steps {
+			ids = append(ids, st.ID)
+		}
+		t.Fatalf("@restock says qty_on_hand is more than 0, so its step alone asserts qty_on_hand > 0: %v of %v", gt, ids)
+	}
+}
+
+func TestContractLintRefusesAnAliasFactTheResponseLacks(t *testing.T) {
+	overlay := strings.Replace(factsOverlay, `        terminal:
+            qty_on_hand: the level after the add`, strings.Replace(aliasFactsOverlay, "qty_on_hand: more", "qty_on_hnd: more", 1)+`        terminal:
+            qty_on_hand: the level after the add`, 1)
+	for _, is := range contract.LintAll(shopLibrary(t, overlay), catalogtest.Shop(), nil) {
+		if strings.Contains(is.Message, `@restock: terminal names "qty_on_hnd"`) {
+			return
+		}
+	}
+	t.Fatal("an alias fact naming no response field is an error")
+}
+
 func TestPlanAssertsANumberTheContractSaysIsMoreThanZero(t *testing.T) {
 	chain.SetEnvelope("status.code", "SUCCESS")
 	defer chain.SetEnvelope("", "")

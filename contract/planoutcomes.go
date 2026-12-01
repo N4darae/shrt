@@ -2,6 +2,7 @@ package contract
 
 import (
 	"encoding/json"
+	"maps"
 	"regexp"
 	"strconv"
 	"strings"
@@ -15,8 +16,14 @@ var increaseWord = regexp.MustCompile(`(?i)\b(increase[sd]?|add[sd]?|raise[sd]?|
 
 func (p *Plan) assertOutcomes(lib *Library) {
 	ids := []string{}
+	aliasOf := map[string]string{}
+	for node, id := range p.stepOf {
+		if _, alias := SplitNode(node); alias != "" {
+			aliasOf[id] = alias
+		}
+	}
 	for _, st := range p.Chain.Steps {
-		if st.AllowFail || isRefusalStep(st) || !AssertsOnlyVerdict(st) {
+		if st.AllowFail || isRefusalStep(st) {
 			continue
 		}
 		m, err := p.cat.Lookup(st.Call)
@@ -24,15 +31,31 @@ func (p *Plan) assertOutcomes(lib *Library) {
 			continue
 		}
 		c, ok := lib.Get(m.FullName)
-		if !ok || len(DeclaredFacts(c)) == 0 {
+		if !ok {
 			continue
 		}
-		extra := p.outcomeExpectations(st, m, c)
+		c, own := withAliasFacts(c, aliasOf[st.ID])
+		if !own && !AssertsOnlyVerdict(st) || len(DeclaredFacts(c)) == 0 {
+			continue
+		}
+		extra := []chain.Expectation{}
+		if AssertsOnlyVerdict(st) {
+			extra = p.outcomeExpectations(st, m, c)
+		}
 		if len(extra) == 0 {
-			extra = p.exportedFieldExpectations(st, m, c)
+			for _, e := range p.exportedFieldExpectations(st, m, c) {
+				if !hasExpectOn(st, e.Path) {
+					extra = append(extra, e)
+				}
+			}
 		}
 		for _, e := range statedFloors(m, c) {
 			if !hasExpectOn(st, e.Path) {
+				extra = append(extra, e)
+			}
+		}
+		for _, e := range aliasIDs(m, c.Aliases[aliasOf[st.ID]]) {
+			if !hasExpectOn(st, e.Path) && !hasExpectation(extra, e.Path) {
 				extra = append(extra, e)
 			}
 		}
@@ -51,6 +74,53 @@ func (p *Plan) assertOutcomes(lib *Library) {
 }
 
 var neverNegative = regexp.MustCompile(`(?i)\bnever (?:goes )?(?:negative|below (?:0|zero))\b|\bnon-?negative\b|\bnot negative\b|\bat least (?:0|zero)\b`)
+
+func withAliasFacts(c *RPCContract, alias string) (*RPCContract, bool) {
+	a := c.Aliases[alias]
+	if alias == "" || a == nil || len(a.Exports)+len(a.Terminal) == 0 {
+		return c, false
+	}
+	merged := *c
+	merged.Exports, merged.Terminal = maps.Clone(c.Exports), maps.Clone(c.Terminal)
+	if merged.Exports == nil {
+		merged.Exports = map[string]string{}
+	}
+	if merged.Terminal == nil {
+		merged.Terminal = map[string]string{}
+	}
+	for name, text := range a.Exports {
+		delete(merged.Terminal, name)
+		merged.Exports[name] = text
+	}
+	for name, text := range a.Terminal {
+		delete(merged.Exports, name)
+		merged.Terminal[name] = text
+	}
+	return &merged, true
+}
+
+func aliasIDs(m *catalog.Method, a *AliasContract) []chain.Expectation {
+	if a == nil {
+		return nil
+	}
+	out := []chain.Expectation{}
+	for _, name := range sortedKeys(a.Exports) {
+		f := fieldByName(catalog.DescribeMessage(m.Output()).Fields, name)
+		if f != nil && f.Kind == "string" && !f.Repeated && IsEntityIDField(f.Name) && !conditionalClause.MatchString(a.Exports[name]) {
+			out = append(out, chain.Expectation{Path: f.Name, NotEmpty: true})
+		}
+	}
+	return out
+}
+
+func hasExpectation(list []chain.Expectation, path string) bool {
+	for _, e := range list {
+		if e.Path == path {
+			return true
+		}
+	}
+	return false
+}
 
 var aboveZero = regexp.MustCompile(`(?i)\b(?:more|greater) than (?:0|zero)\b|\bpositive\b|\bnon-?zero\b|\babove (?:0|zero)\b`)
 

@@ -98,8 +98,10 @@ func IsRequiredLiteral(name string) bool {
 }
 
 type AliasContract struct {
-	Note   string                    `yaml:"note,omitempty" json:"note,omitempty"`
-	Fields map[string]*FieldContract `yaml:"fields,omitempty" json:"fields,omitempty"`
+	Note     string                    `yaml:"note,omitempty" json:"note,omitempty"`
+	Fields   map[string]*FieldContract `yaml:"fields,omitempty" json:"fields,omitempty"`
+	Exports  map[string]string         `yaml:"exports,omitempty" json:"exports,omitempty"`
+	Terminal map[string]string         `yaml:"terminal,omitempty" json:"terminal,omitempty"`
 }
 
 type FieldContract struct {

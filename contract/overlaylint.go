@@ -140,6 +140,17 @@ func lintRPC(domain, rpc string, c *RPCContract, lib *Library, cat *catalog.Cata
 				add(SeverityWarn, label+".fields."+gap.list, "@%s: %s", alias, gap.message)
 			}
 		}
+		for _, section := range []string{"exports", "terminal"} {
+			facts := c.Aliases[alias].Exports
+			if section == "terminal" {
+				facts = c.Aliases[alias].Terminal
+			}
+			for _, name := range sortedKeys(facts) {
+				if !catalog.HasPath(out, chain.SplitPath(name)) {
+					add(SeverityError, label+"."+section+"."+name, "@%s: %s names %q which is not a field of %s", alias, section, name, m.Output().FullName())
+				}
+			}
+		}
 	}
 	issues = append(issues, lintOneOf(domain, rpc, c)...)
 

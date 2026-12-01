@@ -111,8 +111,10 @@ var notes = map[string]string{
 	"Effect.sum":      "`<list>.<qty>`: the key is the sum over the lines of qty times `times`; a 64-bit key also gets a line past 2^32.",
 	"Effect.times":    "The price in the request of the record each line names: `{total: {sum: lines.qty, times: unit_price}}`.",
 
-	"AliasContract.note":   "What makes this instance different.",
-	"AliasContract.fields": "Field overrides for this instance only.",
+	"AliasContract.note":     "What makes this instance different.",
+	"AliasContract.fields":   "Field overrides for this instance only.",
+	"AliasContract.exports":  "What this instance answers, over the rpc's `exports`; an id named with no condition (if, when, empty) is asserted set.",
+	"AliasContract.terminal": "Like `terminal`, for this instance's step only: `fee_cents: more than 0` is asserted `gt: 0` there.",
 
 	"Failure.code":           "The app code in the error envelope. Optional: a shape error has only a connect code.",
 	"Failure.connect_code":   "The Connect code, e.g. `invalid_argument`.",

@@ -214,6 +214,8 @@ Produced by resolving each form against a fixture scope:
 |---|---|---|---|
 | `note` | string |  | What makes this instance different. |
 | `fields` | map string → fieldcontract |  | Field overrides for this instance only. |
+| `exports` | map string → string |  | What this instance answers, over the rpc's `exports`; an id named with no condition (if, when, empty) is asserted set. |
+| `terminal` | map string → string |  | Like `terminal`, for this instance's step only: `fee_cents: more than 0` is asserted `gt: 0` there. |
 
 ### `effects.<field>`
 
