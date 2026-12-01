@@ -467,6 +467,11 @@ func resolveEffects(rpc string, c *RPCContract, lib *Library, cat *catalog.Catal
 					}
 				}
 			}
+			if s.idField == "" && numericAt(m, k) != "" {
+				fail("%s answers %s, but no request field is wired with from: to a record a read rpc answers it for, so plan "+
+					"cannot read the level before and after; keep this rule in summary: or a hand-written step", shortRPC(m.FullName), k)
+				continue
+			}
 			if s.idField == "" {
 				fail("no request field is wired with from: to a record that answers %s", k)
 				continue

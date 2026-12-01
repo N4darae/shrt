@@ -41,3 +41,23 @@ func TestPlanAssertsNoFloorTheContractDoesNotState(t *testing.T) {
 		}
 	}
 }
+
+func TestAnEffectOnANumberTheRpcAnswersButNoWiredRecordHoldsSaysWhy(t *testing.T) {
+	overlay := strings.Replace(factsOverlay, `            id_product:
+                from: shop.catalog.v1.ProductService/CreateProduct->product.id_product
+            qty:`, `            qty:`, 1)
+	overlay = strings.Replace(overlay, `        terminal:
+            qty_on_hand: the level after the add`, `        effects:
+            qty_on_hand: {increase: qty}
+        terminal:
+            qty_on_hand: the level after the add`, 1)
+	for _, is := range contract.LintAll(shopLibrary(t, overlay), catalogtest.Shop(), nil) {
+		if strings.Contains(is.Field, "effects.qty_on_hand") {
+			if !strings.Contains(is.Message, "AddStock answers qty_on_hand, but no request field is wired with from:") {
+				t.Fatalf("AddStock answers qty_on_hand itself, so the refusal says what is missing: %s", is.Message)
+			}
+			return
+		}
+	}
+	t.Fatal("an increase on a record no request field names is refused")
+}
