@@ -179,3 +179,20 @@ func TestPlanRefusesEveryNamedStateItCanReachIncludingTheOneTheRecordStartsIn(t 
 		}
 	}
 }
+
+func TestPlanAssertsTheOneStateAFlatStatusFactNames(t *testing.T) {
+	path, ok := chain.EnvelopePath(), chain.EnvelopeOK()
+	contract.ApplyConventions(nil, "result.code", "SUCCESS")
+	t.Cleanup(func() { contract.ApplyConventions(nil, path, ok) })
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/Cancel", libraryFrom(t, flatStatesOverlay), catalogtest.Flat(), "cancel")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, _ := p.Chain.Step("cancel")
+	for _, e := range st.Expect {
+		if e.Path == "status" && fmt.Sprint(e.Equals) == "BOOKING_STATUS_CANCELLED" {
+			return
+		}
+	}
+	t.Fatalf("Cancel's terminal names BOOKING_STATUS_CANCELLED for status, so the plan asserts that value, not only that one came back: %+v", st.Expect)
+}

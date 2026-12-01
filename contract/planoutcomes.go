@@ -366,6 +366,12 @@ func (p *Plan) exportedFieldExpectations(st *chain.Step, m *catalog.Method, c *R
 		if f == nil || f.Repeated || f.MapKey != "" {
 			continue
 		}
+		if said := c.Exports[f.Name] + " " + c.Terminal[f.Name]; f.Kind == "enum" && len(f.EnumValues) > 1 && !conditionalClause.MatchString(said) {
+			if states := failureStates(Failure{When: said}, f.EnumValues[1:], enumShort(f.EnumValues)); len(states) == 1 {
+				out = append(out, chain.Expectation{Path: f.Name, Equals: states[0]})
+				continue
+			}
+		}
 		if f.Kind == "enum" || f.Kind == "string" && (ownEntityID(m, f.Name) || summaryCreates(c, f.Name) || p.takenFrom(m, f.Name) && !conditionalClause.MatchString(c.Exports[f.Name]+" "+c.Terminal[f.Name]) || p.readLater(st, f.Name)) {
 			out = append(out, chain.Expectation{Path: f.Name, NotEmpty: true})
 		}
