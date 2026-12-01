@@ -76,7 +76,7 @@ func BuildPlanWith(targets []string, lib *Library, cat *catalog.Catalog, name st
 	if len(targets) == 0 {
 		return nil, fmt.Errorf("nothing to plan: name at least one rpc")
 	}
-	lib = lib.canonicalIn(cat)
+	lib = lib.canonicalIn(cat).withSameAsSources()
 	nodes := []string{}
 	labels := []string{}
 	seen := map[string]bool{}
@@ -474,6 +474,8 @@ func (p *Plan) buildStep(id, alias string, m *catalog.Method, lib *Library) *cha
 		switch {
 		case f.Value != "":
 			placed = setBodyPath(step.Body, name, typedValue(f.Value, schema, name))
+		case f.SameAs != "":
+			p.bindSameAs(step, id, name, f.SameAs)
 		case f.From != "":
 			ref, err := ParseRef(f.From)
 			if err != nil {
@@ -489,8 +491,6 @@ func (p *Plan) buildStep(id, alias string, m *catalog.Method, lib *Library) *cha
 				value = []any{value}
 			}
 			placed = setBodyPath(step.Body, name, value)
-		case f.SameAs != "":
-			p.bindSameAs(step, id, name, f.SameAs)
 		}
 		if !placed {
 			p.note("step %s: the contract sets %s, but that path does not exist in the %s body, so the "+

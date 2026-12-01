@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -553,6 +554,73 @@ func NewLibrary(overlays []*Overlay) *Library {
 		sort.Strings(lib.before[k])
 	}
 	return lib
+}
+
+func (l *Library) withSameAsSources() *Library {
+	resolve := func(raw string) string {
+		for range 8 {
+			r, err := ParseRef(raw)
+			if err != nil {
+				return ""
+			}
+			rpc, alias := SplitNode(r.Node())
+			c, ok := l.Get(rpc)
+			if !ok {
+				return ""
+			}
+			f := c.FieldsFor(alias)[r.Path]
+			switch {
+			case f == nil:
+				return ""
+			case f.From != "":
+				return f.From
+			case f.SameAs == "":
+				return ""
+			}
+			raw = f.SameAs
+		}
+		return ""
+	}
+	changed := false
+	overlays := []*Overlay{}
+	for _, o := range l.Overlays {
+		copied := *o
+		copied.RPCs = map[string]*RPCContract{}
+		for rpc, c := range o.RPCs {
+			var fields map[string]*FieldContract
+			for name, f := range c.fieldsOrNil() {
+				if f == nil || f.SameAs == "" || f.From != "" {
+					continue
+				}
+				if from := resolve(f.SameAs); from != "" {
+					if fields == nil {
+						fields = maps.Clone(c.Fields)
+					}
+					sourced := *f
+					sourced.From = from
+					fields[name] = &sourced
+				}
+			}
+			if fields != nil {
+				cc := *c
+				cc.Fields = fields
+				c, changed = &cc, true
+			}
+			copied.RPCs[rpc] = c
+		}
+		overlays = append(overlays, &copied)
+	}
+	if !changed {
+		return l
+	}
+	return NewLibrary(overlays)
+}
+
+func (c *RPCContract) fieldsOrNil() map[string]*FieldContract {
+	if c == nil {
+		return nil
+	}
+	return c.Fields
 }
 
 func (l *Library) canonicalIn(cat *catalog.Catalog) *Library {
