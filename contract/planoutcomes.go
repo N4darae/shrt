@@ -79,6 +79,16 @@ func (p *Plan) assertOutcomes(lib *Library) {
 
 var neverNegative = regexp.MustCompile(`(?i)\bnever (?:goes )?(?:negative|below (?:0|zero))\b|\bnon-?negative\b|\bnot negative\b|\bat least (?:0|zero)\b`)
 
+func StatedAliases(c *RPCContract) []string {
+	out := []string{}
+	for _, name := range sortedAliasNames(c.Aliases) {
+		if a := c.Aliases[name]; a != nil && len(a.Exports)+len(a.Terminal) > 0 {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
 func withAliasFacts(c *RPCContract, alias string) (*RPCContract, bool) {
 	a := c.Aliases[alias]
 	if alias == "" || a == nil || len(a.Exports)+len(a.Terminal) == 0 {

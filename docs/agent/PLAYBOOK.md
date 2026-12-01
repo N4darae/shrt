@@ -336,7 +336,8 @@ has no term. Fill in this order; each step pays for the next:
    end instead of deleting it. A number whose text (or the summary, when it is the only one) says
    it is never negative gets `gte: 0` from `plan`, and one whose text says more than 0 gets `gt: 0`.
    An alias may state its own `exports`/`terminal` for what differs on its step (a late cancel:
-   `fee_cents: more than 0`, `fee_invoice_id: the late invoice it creates`).
+   `fee_cents: more than 0`, `fee_invoice_id: the late invoice it creates`). `plan -all` plans such
+   an alias in the rpc's own chain, where it runs and asserts those facts but is not probed again.
 7. **`source`**: the files you read, without line ranges.
 
 `before:` always attaches the plain rpc; to order aliases, list them in the dependent rpc's

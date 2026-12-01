@@ -145,3 +145,43 @@ func TestPlanPointsAConditionalFactNothingAssertsAtAnAlias(t *testing.T) {
 	}
 	t.Fatalf("qty_on_hand holds only when the product is retired, and nothing asserts it, so a gap points at an alias:\n%s", strings.Join(p.Notes, "\n"))
 }
+
+func TestAnAliasPlannedBesideItsPlainRpcGetsNoProbesOfItsOwn(t *testing.T) {
+	chain.SetEnvelope("status.code", "SUCCESS")
+	defer chain.SetEnvelope("", "")
+	overlay := strings.Replace(factsOverlay, `        terminal:
+            qty_on_hand: the level after the add`, aliasFactsOverlay+`        failures:
+            - reason: NOT_FOUND
+              field: id_product
+              when: no product has this id
+        terminal:
+            qty_on_hand: the level after the add`, 1)
+	lib := shopLibrary(t, overlay)
+	c, _ := lib.Get(shopAddStock)
+	if got := contract.StatedAliases(c); len(got) != 1 || got[0] != "restock" {
+		t.Fatalf("restock states what its step answers, so plan -all plans it: %v", got)
+	}
+	p, err := contract.BuildPlanWith([]string{shopAddStock, shopAddStock + "@restock"}, lib, catalogtest.Shop(), "p", contract.PlanOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, variant := 0, 0
+	for _, st := range p.Chain.Steps {
+		switch {
+		case strings.HasPrefix(st.ID, "add_stock_restock_") && !strings.Contains(st.ID, "_for_"):
+			variant++
+		case strings.HasPrefix(st.ID, "add_stock_") && st.ID != "add_stock_restock":
+			plain++
+		}
+	}
+	if plain == 0 || variant > 0 {
+		ids := []string{}
+		for _, st := range p.Chain.Steps {
+			ids = append(ids, st.ID)
+		}
+		t.Fatalf("add_stock is probed once; add_stock_restock only runs and asserts what @restock states (%d plain probes, %d restock probes): %v", plain, variant, ids)
+	}
+	if _, ok := p.Chain.Step("add_stock_restock"); !ok {
+		t.Fatal("the alias step itself is planned")
+	}
+}

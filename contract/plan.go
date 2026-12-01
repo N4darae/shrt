@@ -153,16 +153,24 @@ func BuildPlanWith(targets []string, lib *Library, cat *catalog.Catalog, name st
 		}
 	}
 	p.noteListProducers(listed)
-	targetSteps := map[string]bool{}
+	targetSteps, variants := map[string]bool{}, map[string]bool{}
 	for _, node := range nodes {
+		if rpc, alias := SplitNode(node); alias != "" && isTarget[rpc] {
+			variants[p.stepOf[node]] = true
+			continue
+		}
 		targetSteps[p.stepOf[node]] = true
 	}
 	p.groupOf = map[*chain.Step]string{}
 	for _, st := range c.Steps {
 		p.groupOf[st] = "setup"
-		if targetSteps[st.ID] {
+		if targetSteps[st.ID] || variants[st.ID] {
 			p.groupOf[st] = "target"
 		}
+	}
+	for _, id := range sortedFlagKeys(variants) {
+		p.note("step %s is an alias of an rpc this plan already probes, so it gets no probes of its own: its own path, "+
+			"and what the alias states, asserted", id)
 	}
 	p.captureRegion(targetSteps)
 	targeted := func(st *chain.Step) bool { return targetSteps[st.ID] && !p.streams(st) }

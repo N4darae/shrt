@@ -129,9 +129,15 @@ func planAll(e *env, lib *contract.Library, write, force bool) error {
 			continue
 		}
 		name, err := planChainName([]string{rpc}, lib, e)
+		targets := []string{rpc}
+		if c, ok := lib.Get(rpc); ok {
+			for _, alias := range contract.StatedAliases(c) {
+				targets = append(targets, rpc+"@"+alias)
+			}
+		}
 		if err == nil {
 			var plan *contract.Plan
-			if plan, err = contract.BuildPlanWith([]string{rpc}, lib, e.cat, name, planOptions(e)); err == nil {
+			if plan, err = contract.BuildPlanWith(targets, lib, e.cat, name, planOptions(e)); err == nil {
 				var existed bool
 				existed, err = planAllOne(e, plan, name, write, force)
 				if existed {
