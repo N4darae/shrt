@@ -53,7 +53,7 @@ after any change to shrt itself (`go build -o shrt ./cmd/shrt`): both go stale q
 
 `shrt init` guesses the `auth:` block from the descriptor and says so; check the login it picked
 (`GRAMMAR.md` §4). A second role on the same login gets a profile when `<ROLE>_USER` and
-`<ROLE>_PASSWORD` are exported at init and the repo's README names the role; export them and
+`<ROLE>_PASSWORD` are exported at init and a .md file at the repo root (README, SPEC) names the role; export them and
 re-run `shrt init` to add one later. Export the env vars
 `auth.body` reads before a run (read their names from `.shrt/config.yaml`); without them
 `shrt run` refuses before sending anything.

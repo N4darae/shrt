@@ -96,8 +96,33 @@ func rootReadme(root string) string {
 	return ""
 }
 
+func rootDocs(root string) string {
+	docs := []string{rootReadme(root)}
+	names, _ := filepath.Glob(filepath.Join(root, "*.md"))
+	sort.Strings(names)
+	for _, name := range names {
+		if raw, err := os.ReadFile(name); err == nil {
+			docs = append(docs, string(raw))
+		}
+	}
+	return strings.Join(docs, "\n")
+}
+
+func unnamedRoleSets(cfg *config.Config, environ []string) []string {
+	docs := rootDocs(cfg.Root)
+	out := []string{}
+	for _, cs := range envCredentialSets(environ) {
+		name := strings.ToLower(cs.prefix)
+		if _, exists := cfg.Auth.Profiles[name]; !exists && !wordIn(docs, name) {
+			out = append(out, fmt.Sprintf("%s and %s are set, but no .md file at the repository root names %s, so no profile %s "+
+				"was added: add auth.profiles.%s by hand if it is a role", cs.user, cs.password, name, name, name))
+		}
+	}
+	return out
+}
+
 func addRoleProfiles(cfg *config.Config, best catalog.LoginCandidate, environ []string) []string {
-	readme := rootReadme(cfg.Root)
+	readme := rootDocs(cfg.Root)
 	added := []string{}
 	for _, cs := range envCredentialSets(environ) {
 		name := strings.ToLower(cs.prefix)
@@ -118,7 +143,7 @@ func addRoleProfiles(cfg *config.Config, best catalog.LoginCandidate, environ []
 			cfg.Auth.Profiles = map[string]*config.Auth{}
 		}
 		cfg.Auth.Profiles[name] = &config.Auth{Call: best.Method.FullName, Body: body, TokenPath: best.TokenPath, ExpiresPath: best.ExpiresPath}
-		added = append(added, fmt.Sprintf("%s (%s and %s are set, and README names %s)", name, cs.user, cs.password, name))
+		added = append(added, fmt.Sprintf("%s (%s and %s are set, and a .md file at the repository root names %s)", name, cs.user, cs.password, name))
 	}
 	return added
 }

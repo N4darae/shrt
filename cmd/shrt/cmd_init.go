@@ -391,6 +391,9 @@ func scaffoldAuth(cfg *config.Config, found []catalog.LoginCandidate, verbose bo
 	for _, r := range roles {
 		fmt.Printf("      role profile %s\n", r)
 	}
+	for _, r := range unnamedRoleSets(cfg, os.Environ()) {
+		fmt.Printf("      %s\n", r)
+	}
 	if hint := roleProfileHint(cfg); hint != "" && (verbose || len(readmeAccounts(rootReadme(cfg.Root))) > 0) {
 		fmt.Println(hint)
 	}
