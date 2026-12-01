@@ -52,6 +52,8 @@ func (p *Plan) assertOutcomes(lib *Library) {
 
 var neverNegative = regexp.MustCompile(`(?i)\bnever (?:goes )?(?:negative|below (?:0|zero))\b|\bnon-?negative\b|\bnot negative\b|\bat least (?:0|zero)\b`)
 
+var aboveZero = regexp.MustCompile(`(?i)\b(?:more|greater) than (?:0|zero)\b|\bpositive\b|\bnon-?zero\b|\babove (?:0|zero)\b`)
+
 func statedFloors(m *catalog.Method, c *RPCContract) []chain.Expectation {
 	numbers := []string{}
 	for _, name := range DeclaredFacts(c) {
@@ -65,7 +67,11 @@ func statedFloors(m *catalog.Method, c *RPCContract) []chain.Expectation {
 		if len(numbers) == 1 {
 			said += " " + c.Summary
 		}
-		if neverNegative.MatchString(said) {
+		own := c.Exports[name] + " " + c.Terminal[name] + " " + c.SoftSignals[name]
+		switch {
+		case aboveZero.MatchString(own) && !conditionalClause.MatchString(own):
+			out = append(out, chain.Expectation{Path: name, Gt: 0})
+		case neverNegative.MatchString(said):
 			out = append(out, chain.Expectation{Path: name, Gte: 0})
 		}
 	}

@@ -61,3 +61,20 @@ func TestAnEffectOnANumberTheRpcAnswersButNoWiredRecordHoldsSaysWhy(t *testing.T
 	}
 	t.Fatal("an increase on a record no request field names is refused")
 }
+
+func TestPlanAssertsANumberTheContractSaysIsMoreThanZero(t *testing.T) {
+	chain.SetEnvelope("status.code", "SUCCESS")
+	defer chain.SetEnvelope("", "")
+	overlay := strings.Replace(factsOverlay, `qty_on_hand: the level after the add`, `qty_on_hand: the level after the add, more than 0`, 1)
+	p, err := contract.BuildPlan(shopAddStock, shopLibrary(t, overlay), catalogtest.Shop(), "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, _ := p.Chain.Step("add_stock")
+	for _, e := range st.Expect {
+		if e.Path == "qty_on_hand" && fmt.Sprint(e.Gt) == "0" {
+			return
+		}
+	}
+	t.Fatalf("AddStock says qty_on_hand is more than 0 after the add, so the plan asserts qty_on_hand > 0: %+v", st.Expect)
+}
