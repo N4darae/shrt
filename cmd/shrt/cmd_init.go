@@ -353,9 +353,9 @@ func scaffoldAuth(cfg *config.Config, found []catalog.LoginCandidate, verbose bo
 	if found == nil {
 		return nil
 	}
-	best := found[0]
+	best := defaultLogin(cfg, found, os.Environ())
 	cfg.Auth = authFromCandidate(best, "API")
-	for _, c := range found[1:] {
+	for _, c := range found {
 		if c.Score < loginConfidence || contract.DomainOf(c.Method) == contract.DomainOf(best.Method) {
 			continue
 		}
@@ -367,7 +367,7 @@ func scaffoldAuth(cfg *config.Config, found []catalog.LoginCandidate, verbose bo
 		profile.Calls = []string{contract.PackageRootOf(c.Method) + ".*"}
 		cfg.Auth.Profiles[name] = profile
 	}
-	roles := addRoleProfiles(cfg, best, os.Environ())
+	roles := addRoleProfiles(cfg, best, found, os.Environ())
 	if err := cfg.Save(); err != nil {
 		return err
 	}

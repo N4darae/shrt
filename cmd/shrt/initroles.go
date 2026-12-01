@@ -6,11 +6,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/N4darae/shrt/catalog"
 	"github.com/N4darae/shrt/config"
+	"github.com/N4darae/shrt/namecase"
 	"gopkg.in/yaml.v3"
 )
 
@@ -121,7 +123,44 @@ func unnamedRoleSets(cfg *config.Config, environ []string) []string {
 	return out
 }
 
-func addRoleProfiles(cfg *config.Config, best catalog.LoginCandidate, environ []string) []string {
+func defaultLogin(cfg *config.Config, found []catalog.LoginCandidate, environ []string) catalog.LoginCandidate {
+	docs := rootDocs(cfg.Root)
+	roles := []string{}
+	for _, cs := range envCredentialSets(environ) {
+		if name := strings.ToLower(cs.prefix); wordIn(docs, name) {
+			roles = append(roles, name)
+		}
+	}
+	tied := []catalog.LoginCandidate{}
+	for _, c := range found {
+		words := namecase.Words(c.Method.Name)
+		if c.Score == found[0].Score && !slices.ContainsFunc(roles, func(r string) bool { return slices.Contains(words, r) }) {
+			tied = append(tied, c)
+		}
+	}
+	for _, c := range tied {
+		if slices.ContainsFunc(namecase.Words(c.Method.Name), func(w string) bool { return slices.Contains(operatorWords, w) }) {
+			return c
+		}
+	}
+	if len(tied) > 0 {
+		return tied[0]
+	}
+	return found[0]
+}
+
+var operatorWords = []string{"admin", "staff", "operator", "employee", "internal", "backoffice", "root"}
+
+func roleLogin(best catalog.LoginCandidate, found []catalog.LoginCandidate, role string) catalog.LoginCandidate {
+	for _, c := range found {
+		if c.Method != nil && slices.Contains(namecase.Words(c.Method.Name), role) {
+			return c
+		}
+	}
+	return best
+}
+
+func addRoleProfiles(cfg *config.Config, best catalog.LoginCandidate, found []catalog.LoginCandidate, environ []string) []string {
 	readme := rootDocs(cfg.Root)
 	added := []string{}
 	for _, cs := range envCredentialSets(environ) {
@@ -132,6 +171,7 @@ func addRoleProfiles(cfg *config.Config, best catalog.LoginCandidate, environ []
 		if _, exists := cfg.Auth.Profiles[name]; exists {
 			continue
 		}
+		best := roleLogin(best, found, name)
 		body := map[string]any{}
 		if best.UserField != "" {
 			body[best.UserField] = "${env." + cs.user + "}"
@@ -143,7 +183,7 @@ func addRoleProfiles(cfg *config.Config, best catalog.LoginCandidate, environ []
 			cfg.Auth.Profiles = map[string]*config.Auth{}
 		}
 		cfg.Auth.Profiles[name] = &config.Auth{Call: best.Method.FullName, Body: body, TokenPath: best.TokenPath, ExpiresPath: best.ExpiresPath}
-		added = append(added, fmt.Sprintf("%s (%s and %s are set, and a .md file at the repository root names %s)", name, cs.user, cs.password, name))
+		added = append(added, fmt.Sprintf("%s on %s (%s and %s are set, and a .md file at the repository root names %s)", name, best.Method.Name, cs.user, cs.password, name))
 	}
 	return added
 }
@@ -201,7 +241,7 @@ func addMissingRoleProfiles(cfg *config.Config, cfgPath string) ([]string, error
 	for name, p := range cfg.Auth.Profiles {
 		probe.Auth.Profiles[name] = p
 	}
-	added := addRoleProfiles(probe, *best, os.Environ())
+	added := addRoleProfiles(probe, *best, found, os.Environ())
 	if len(added) == 0 {
 		return nil, nil
 	}

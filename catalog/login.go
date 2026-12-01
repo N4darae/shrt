@@ -63,6 +63,11 @@ func scoreLogin(m *Method) LoginCandidate {
 	in := DescribeMessage(m.Input()).Fields
 	c.UserField = firstMatch(in, userFieldNames)
 	c.PasswordName = firstMatch(in, passwordFieldNames)
+	for _, f := range in {
+		if name := strings.ToLower(f.Name); c.PasswordName == "" && (name == "pin" || name == "passcode") {
+			c.PasswordName = f.Name
+		}
+	}
 	if c.UserField == "" && c.PasswordName != "" {
 		c.UserField = firstStringFieldExcept(in, c.PasswordName)
 	}

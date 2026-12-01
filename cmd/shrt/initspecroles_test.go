@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/N4darae/shrt/catalog/catalogtest"
 	"github.com/N4darae/shrt/config"
 )
 
@@ -26,5 +27,34 @@ func TestInitAddsARoleProfileTheSpecNamesAndSaysWhichCredentialsItSkipped(t *tes
 	}
 	if _, bogus := cfg.Auth.Profiles["warehouse"]; bogus || !strings.Contains(out, "WAREHOUSE_USER and WAREHOUSE_PASSWORD are set, but no .md file") {
 		t.Fatalf("no file names warehouse, so init adds no profile and says why:\n%s", out)
+	}
+}
+
+func TestInitGivesARoleTheLoginNamedForItAndKeepsTheOperatorLoginAsDefault(t *testing.T) {
+	for _, exported := range []bool{false, true} {
+		dir := t.TempDir()
+		writeFile(t, filepath.Join(dir, ".shrt", "descriptor.binpb"), string(catalogtest.RolesDescriptor()))
+		writeFile(t, filepath.Join(dir, "SPEC.md"), "# Clinic\n\nStaff run the desk; a patient books.\n")
+		restore := chdir(t, dir)
+		if exported {
+			t.Setenv("PATIENT_USER", "p@example.test")
+			t.Setenv("PATIENT_PASSWORD", "4821")
+		}
+		cliInit(t)
+		cfg, err := config.Load(".")
+		restore()
+		if err != nil || cfg.Auth == nil {
+			t.Fatalf("init writes auth: %v", err)
+		}
+		if cfg.Auth.Call != "shrt.roles.v1.AuthService/StaffLogin" {
+			t.Fatalf("both logins score alike; the default is the operator's, StaffLogin, got %s", cfg.Auth.Call)
+		}
+		if !exported {
+			continue
+		}
+		patient := cfg.Auth.Profiles["patient"]
+		if patient == nil || patient.Call != "shrt.roles.v1.AuthService/PatientLogin" || patient.Body["pin"] != "${env.PATIENT_PASSWORD}" {
+			t.Fatalf("the patient profile logs in through PatientLogin with its pin: %+v", patient)
+		}
 	}
 }
