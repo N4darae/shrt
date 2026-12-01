@@ -117,7 +117,7 @@ func (p *Plan) addInsufficiencyProbe(lib *Library, st *chain.Step, m *catalog.Me
 			short.Export = nil
 			body = short.Body
 		}
-		qty, derived := p.shortageQuantity(lib, body, path)
+		qty, derived := p.shortageQuantity(lib, st.Call, body, path)
 		setBodyPath(body, path, qty)
 		set := fmt.Sprintf("%s asks for %s, one more than the stock this chain added", path, qty)
 		if !derived {

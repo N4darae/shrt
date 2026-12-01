@@ -51,7 +51,7 @@ func (p *Plan) entityRefsBeside(body map[string]any, path string) []string {
 	return out
 }
 
-func (p *Plan) suppliedFor(lib *Library, refs []string) (int64, bool) {
+func (p *Plan) suppliedFor(lib *Library, consumer string, refs []string) (int64, bool) {
 	if len(refs) == 0 {
 		return 0, false
 	}
@@ -91,7 +91,7 @@ func (p *Plan) suppliedFor(lib *Library, refs []string) (int64, bool) {
 		}
 	}
 	for _, st := range p.Chain.Steps {
-		if st.AllowFail || chain.IsReadOnlyCall(st.Call) || isRefusalStep(st) {
+		if st.AllowFail || chain.IsReadOnlyCall(st.Call) || isRefusalStep(st) || canonicalCall(p.cat, st.Call) == canonicalCall(p.cat, consumer) {
 			continue
 		}
 		c, ok := lib.Get(canonicalCall(p.cat, st.Call))
@@ -115,8 +115,8 @@ func (p *Plan) noteShortageQuantity(st *chain.Step, unknown []string) {
 		pluralVerb(len(unknown), "asks for", "ask for"), overdrawValue)
 }
 
-func (p *Plan) shortageQuantity(lib *Library, body map[string]any, path string) (string, bool) {
-	supplied, ok := p.suppliedFor(lib, p.entityRefsBeside(body, path))
+func (p *Plan) shortageQuantity(lib *Library, consumer string, body map[string]any, path string) (string, bool) {
+	supplied, ok := p.suppliedFor(lib, consumer, p.entityRefsBeside(body, path))
 	if !ok {
 		return overdrawValue, false
 	}
@@ -153,7 +153,7 @@ func (p *Plan) addExactStockProbe(lib *Library, st *chain.Step, m *catalog.Metho
 	set := []string{}
 	for _, path := range paths {
 		refs := p.entityRefsBeside(base.Body, path)
-		supplied, ok := p.suppliedFor(lib, refs)
+		supplied, ok := p.suppliedFor(lib, st.Call, refs)
 		key := strings.Join(refs, ",")
 		if !ok || seen[key] {
 			p.gap("step %s: no write in the chain adds a known quantity to the item at %s on its own, so no probe asks "+
