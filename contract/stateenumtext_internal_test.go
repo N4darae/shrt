@@ -36,6 +36,7 @@ func TestAStateCountsOnlyWhenTheTextSaysItOfTheRecord(t *testing.T) {
 			"APPOINTMENT_STATUS_BOOKED APPOINTMENT_STATUS_CANCELLED APPOINTMENT_STATUS_COMPLETED"},
 		{"the appointment is not BOOKED or CHECKED_IN", "appointment", appt, as,
 			"APPOINTMENT_STATUS_CANCELLED APPOINTMENT_STATUS_COMPLETED"},
+		{"the patient is not found", "patient", patient, ps, ""},
 	} {
 		got := strings.Join(statesOf(Failure{Reason: "X", When: tc.when}, tc.values, tc.short, tc.noun), " ")
 		if got != tc.want {

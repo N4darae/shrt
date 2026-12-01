@@ -135,10 +135,16 @@ func statesOf(f Failure, values []string, short map[string]string, noun string) 
 	}
 	listed := regexp.MustCompile(`(?i)\b` + words + `\s+(?:is|are|was|were|has\s+been|becomes|remains)\s+(not\s+)?(?:already\s+)?(?:in\s+)?([A-Za-z_]+(?:\s*(?:,\s*or|,|or|and)\s*[A-Za-z_]+)*)`)
 	named, negated := map[string]bool{}, map[string]bool{}
+	isState := map[string]bool{}
+	for _, v := range values {
+		isState[strings.ToUpper(short[v])], isState[strings.ToUpper(v)] = true, true
+	}
 	for _, m := range listed.FindAllStringSubmatch(f.When, -1) {
 		for _, w := range regexp.MustCompile(`[A-Za-z_]+`).FindAllString(m[2], -1) {
 			if m[1] != "" {
-				negated[strings.ToUpper(w)] = true
+				if isState[strings.ToUpper(w)] {
+					negated[strings.ToUpper(w)] = true
+				}
 			} else {
 				named[strings.ToUpper(w)] = true
 			}
