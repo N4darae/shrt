@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -184,7 +185,7 @@ func pinRound(ctx context.Context, e *env, c *chain.Chain, ref string, round int
 	}
 	failing := expectationFailures(rec)
 	if len(failing) == 0 {
-		return "", "", fmt.Errorf("not pinned: no step of run %s failed an expectation, and kept_red pins failed expectations only", rec.RunID)
+		return "", "", fmt.Errorf("not pinned: no step of run %s failed an expectation, and kept_red pins failed expectations only%s", rec.RunID, unansweredRefs(rec))
 	}
 	knock := []string{}
 	if *original == nil {
@@ -196,8 +197,8 @@ func pinRound(ctx context.Context, e *env, c *chain.Chain, ref string, round int
 	}
 	failing = slicesWithout(failing, knock)
 	if other := slicesWithout(slicesWithout(failedSteps(rec), failing), knock); len(other) > 0 {
-		return "", "", fmt.Errorf("not pinned: %s in run %s errored rather than failed an expectation, so no kept_red can pin it: shrt run %s says why",
-			strings.Join(other, ", "), rec.RunID, ref)
+		return "", "", fmt.Errorf("not pinned: %s in run %s errored rather than failed an expectation, so no kept_red can pin it: shrt run %s says why%s",
+			strings.Join(other, ", "), rec.RunID, ref, unansweredRefs(rec))
 	}
 	steps := pinGroup(c, rec, failing)
 	slicePath := filepath.Join(sliceDir(e, c), chain.DefaultSliceName(c.Name, steps[0])+".yaml")
@@ -435,4 +436,23 @@ func unappliedFilter(st *runner.StepRecord) string {
 		}
 	}
 	return ""
+}
+
+var unansweredRef = regexp.MustCompile(`unresolved reference \$\{([^}]*)\}: step "([^"]+)" answered without (\S+)`)
+
+func unansweredRefs(rec *runner.Record) string {
+	out := []string{}
+	for _, st := range rec.Steps {
+		if st == nil || st.Status != runner.StatusFailed && st.Status != runner.StatusError {
+			continue
+		}
+		if m := unansweredRef.FindStringSubmatch(st.Error); m != nil {
+			out = append(out, fmt.Sprintf("%s reads ${%s}, which %s answered without: add {path: %s, exists: true} to %s's expect, "+
+				"so the defect fails there as an expectation, and pin again", st.ID, m[1], m[2], m[3], m[2]))
+		}
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	return "\n  " + strings.Join(out, "\n  ")
 }
