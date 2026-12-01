@@ -232,7 +232,7 @@ Produced by resolving each form against a fixture scope:
 
 | key | type | req | meaning |
 |---|---|---|---|
-| `code` | int |  | The app code in the error envelope. Optional: a shape error has only a connect code. |
+| `code` | int |  | The app code in the error envelope, when it is a number. A code that is a word (NOT_FOUND) goes in `reason`. Optional: a shape error has only a connect code. |
 | `connect_code` | string |  | The Connect code, e.g. `invalid_argument`. |
 | `reason` | string |  | The backend's own reason string, verbatim; for a shape or auth failure, a label you choose. |
 | `message` | string |  | The message text, when it is worth pinning. |

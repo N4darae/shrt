@@ -9,7 +9,9 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/N4darae/shrt/catalog"
@@ -303,10 +305,25 @@ func LoadOverlay(path string) (*Overlay, error) {
 	return LoadOverlayBytes(path, raw)
 }
 
+var textCodeLine = regexp.MustCompile(`line (\d+): cannot unmarshal !!str .* into int`)
+
+func textCodeHint(raw []byte, err error) string {
+	m := textCodeLine.FindStringSubmatch(err.Error())
+	if m == nil {
+		return ""
+	}
+	n, _ := strconv.Atoi(m[1])
+	lines := strings.Split(string(raw), "\n")
+	if n < 1 || n > len(lines) || !regexp.MustCompile(`^\s*(?:-\s*)?code:`).MatchString(lines[n-1]) {
+		return ""
+	}
+	return ": code: is the numeric code; a code that is a word, such as NOT_FOUND, goes in reason:"
+}
+
 func LoadOverlayBytes(path string, raw []byte) (*Overlay, error) {
 	o := &Overlay{}
 	if err := decodeStrict(raw, o); err != nil {
-		return nil, fmt.Errorf("parse %s: %w", path, err)
+		return nil, fmt.Errorf("parse %s: %w%s", path, err, textCodeHint(raw, err))
 	}
 	if o.APIVersion == "" {
 		o.APIVersion = OverlayAPIVersion

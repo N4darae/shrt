@@ -65,3 +65,10 @@ rpcs:
 		t.Fatalf("per_item on lines, a list of ids, is accepted, and only amount, which the request lacks, is refused: %q", refused)
 	}
 }
+
+func TestAWordInAFailuresCodeSaysToUseReason(t *testing.T) {
+	_, err := contract.LoadOverlayBytes("t.yaml", []byte("apiVersion: shrt/contract/v1\ndomain: d\nrpcs:\n    a.v1.S/M:\n        summary: s\n        failures:\n            - code: NOT_FOUND\n              when: x\n"))
+	if err == nil || !strings.Contains(err.Error(), "a code that is a word, such as NOT_FOUND, goes in reason:") {
+		t.Fatalf("code: takes a number, so a word there is refused with where it goes: %v", err)
+	}
+}

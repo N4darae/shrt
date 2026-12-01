@@ -116,7 +116,7 @@ var notes = map[string]string{
 	"AliasContract.exports":  "What this instance answers, over the rpc's `exports`; an id named with no condition (if, when, empty) is asserted set.",
 	"AliasContract.terminal": "Like `terminal`, for this instance's step only: `fee_cents: more than 0` is asserted `gt: 0` there.",
 
-	"Failure.code":           "The app code in the error envelope. Optional: a shape error has only a connect code.",
+	"Failure.code":           "The app code in the error envelope, when it is a number. A code that is a word (NOT_FOUND) goes in `reason`. Optional: a shape error has only a connect code.",
 	"Failure.connect_code":   "The Connect code, e.g. `invalid_argument`.",
 	"Failure.reason":         "The backend's own reason string, verbatim; for a shape or auth failure, a label you choose.",
 	"Failure.message":        "The message text, when it is worth pinning.",
