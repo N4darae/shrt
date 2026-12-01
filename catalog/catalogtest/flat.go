@@ -7,12 +7,16 @@ import (
 	"github.com/N4darae/shrt/catalog"
 )
 
-func Flat() *catalog.Catalog {
+func FlatDescriptor() []byte {
 	raw, err := proto.Marshal(&descriptorpb.FileDescriptorSet{File: []*descriptorpb.FileDescriptorProto{flatFile()}})
 	if err != nil {
 		panic(err)
 	}
-	cat, err := catalog.Parse(raw)
+	return raw
+}
+
+func Flat() *catalog.Catalog {
+	cat, err := catalog.Parse(FlatDescriptor())
 	if err != nil {
 		panic(err)
 	}

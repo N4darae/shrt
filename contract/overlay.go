@@ -403,6 +403,29 @@ func LoadLibrary(dir string) (*Library, []error, error) {
 }
 
 func LoadLibraryIn(dir string, cat *catalog.Catalog) (*Library, []error, error) {
+	lib, broken, err := LoadUncheckedLibraryIn(dir, cat)
+	if err != nil {
+		return nil, nil, err
+	}
+	kept := []*Overlay{}
+	for _, o := range lib.Overlays {
+		problems := []string{}
+		for _, issue := range EffectProblems(&Library{Overlays: []*Overlay{o}, byRPC: lib.byRPC}, cat) {
+			problems = append(problems, fmt.Sprintf("%s %s: %s", shortRPC(issue.RPC), issue.Field, issue.Message))
+		}
+		if len(problems) > 0 {
+			broken = append(broken, fmt.Errorf("%s: %s", o.SourcePath, strings.Join(problems, "; ")))
+			continue
+		}
+		kept = append(kept, o)
+	}
+	if len(kept) == len(lib.Overlays) {
+		return lib, broken, nil
+	}
+	return NewLibrary(kept), broken, nil
+}
+
+func LoadUncheckedLibraryIn(dir string, cat *catalog.Catalog) (*Library, []error, error) {
 	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
 		return NewLibrary(nil), nil, nil
@@ -454,23 +477,7 @@ func LoadLibraryIn(dir string, cat *catalog.Catalog) (*Library, []error, error) 
 		}
 		overlays = append(overlays, o)
 	}
-	lib := NewLibrary(overlays)
-	kept := []*Overlay{}
-	for _, o := range overlays {
-		problems := []string{}
-		for _, issue := range EffectProblems(&Library{Overlays: []*Overlay{o}, byRPC: lib.byRPC}, cat) {
-			problems = append(problems, fmt.Sprintf("%s %s: %s", shortRPC(issue.RPC), issue.Field, issue.Message))
-		}
-		if len(problems) > 0 {
-			broken = append(broken, fmt.Errorf("%s: %s", o.SourcePath, strings.Join(problems, "; ")))
-			continue
-		}
-		kept = append(kept, o)
-	}
-	if len(kept) == len(overlays) {
-		return lib, broken, nil
-	}
-	return NewLibrary(kept), broken, nil
+	return NewLibrary(overlays), broken, nil
 }
 
 type definedAt struct {

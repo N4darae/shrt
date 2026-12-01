@@ -194,7 +194,7 @@ func contractLint(args []string) error {
 	if err != nil {
 		return err
 	}
-	lib, broken, err := contract.LoadLibraryIn(e.contractsDir(), e.cat)
+	lib, broken, err := contract.LoadUncheckedLibraryIn(e.contractsDir(), e.cat)
 	if err != nil {
 		return err
 	}
