@@ -278,7 +278,13 @@ func (p *Plan) probeBoundaries(lib *Library, isTarget func(*chain.Step) bool) {
 				said = append(said, fmt.Sprintf("%s (%s = %d, accepted) and %s (%d, refused), from its stated maximum", at.ID, f.Name, max, above.ID, max+1))
 			}
 			inRange := func(n int64) bool { return (!stated || n >= min) && (!capped || n <= max) }
-			if inc := rules.increase[rpc]; quantity && inc != nil && inc.qtyField == f.Name {
+			_, short, limited := p.shortageFailure(lib, st)
+			limited = limited && (short.Field == f.Name || short.Field == "" && mentionsField(short.When, f.Name))
+			if inc := rules.increase[rpc]; quantity && inc != nil && inc.qtyField == f.Name && limited {
+				said = append(said, fmt.Sprintf("no %s far above the fixtures' own: %s (%s) refuses one, so it cannot be expected to succeed",
+					f.Name, short.Label(), strings.TrimSpace(short.When)))
+				quantity = false
+			} else if inc := rules.increase[rpc]; quantity && inc != nil && inc.qtyField == f.Name {
 				ids, qs := []string{}, []int64{}
 				for _, q := range largeQuantities {
 					if !inRange(q) {
