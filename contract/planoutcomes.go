@@ -31,6 +31,11 @@ func (p *Plan) assertOutcomes(lib *Library) {
 		if len(extra) == 0 {
 			extra = p.exportedFieldExpectations(st, m, c)
 		}
+		for _, e := range statedFloors(m, c) {
+			if !hasExpectOn(st, e.Path) {
+				extra = append(extra, e)
+			}
+		}
 		if len(extra) > 0 {
 			st.Expect = append(st.Expect, extra...)
 			ids = append(ids, st.ID)
@@ -39,10 +44,32 @@ func (p *Plan) assertOutcomes(lib *Library) {
 	if len(ids) > 0 {
 		p.note("%s %s %s what %s contract declares beyond the verdict: "+
 			"a reference the request sent read back, the state the contract names, the id a create returns, a stock level "+
-			"at least the quantity added, each item of a batch; that is the plan's floor, so add the values your test data "+
+			"at least the quantity added, each item of a batch, a number the contract says is never negative; that is the plan's floor, so add the values your test data "+
 			"should produce", pluralVerb(len(ids), "step", "steps"), strings.Join(clipList(ids, 6), ", "),
 			pluralVerb(len(ids), "asserts", "assert"), pluralVerb(len(ids), "its", "their"))
 	}
+}
+
+var neverNegative = regexp.MustCompile(`(?i)\bnever (?:goes )?(?:negative|below (?:0|zero))\b|\bnon-?negative\b|\bnot negative\b|\bat least (?:0|zero)\b`)
+
+func statedFloors(m *catalog.Method, c *RPCContract) []chain.Expectation {
+	numbers := []string{}
+	for _, name := range DeclaredFacts(c) {
+		if f := fieldByName(catalog.DescribeMessage(m.Output()).Fields, name); f != nil && chain.IsNumericKind(f.Kind) && !f.Repeated {
+			numbers = append(numbers, f.Name)
+		}
+	}
+	out := []chain.Expectation{}
+	for _, name := range numbers {
+		said := c.Exports[name] + " " + c.Terminal[name] + " " + c.SoftSignals[name]
+		if len(numbers) == 1 {
+			said += " " + c.Summary
+		}
+		if neverNegative.MatchString(said) {
+			out = append(out, chain.Expectation{Path: name, Gte: 0})
+		}
+	}
+	return out
 }
 
 func declaresFact(c *RPCContract, name string) bool {

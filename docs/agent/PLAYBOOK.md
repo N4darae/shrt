@@ -333,7 +333,8 @@ has no term. Fill in this order; each step pays for the next:
    `{total_minor: {sum: lines.qty, times: unit_price}}`, `{lines: per_item}` (each line applied or
    refused alone; on a list of ids, `plan` sends an unknown id between two records of its own).
 6. **`exports`, `terminal`, `soft_signals`**: what the response is for. `terminal` records a dead
-   end instead of deleting it.
+   end instead of deleting it. A number whose text (or the summary, when it is the only one) says
+   it is never negative gets `gte: 0` from `plan`.
 7. **`source`**: the files you read, without line ranges.
 
 `before:` always attaches the plain rpc; to order aliases, list them in the dependent rpc's
