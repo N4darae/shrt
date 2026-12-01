@@ -20,10 +20,16 @@ func (p *Plan) assertRestores(lib *Library) {
 		if !ok {
 			continue
 		}
-		effects, src := c.Effects, canonicalCall(p.cat, st.Call)
-		if len(effects) == 0 {
-			if rpc, ac := p.actsAs(lib, st.Call, c); ac != nil {
-				effects, src = ac.Effects, rpc
+		from := map[string]string{}
+		effects := Effects{}
+		for field, e := range c.Effects {
+			effects[field], from[field] = e, canonicalCall(p.cat, st.Call)
+		}
+		if rpc, ac := p.actsAs(lib, st.Call, c); ac != nil {
+			for field, e := range ac.Effects {
+				if effects[field] == nil {
+					effects[field], from[field] = e, rpc
+				}
 			}
 		}
 		for _, field := range sortedRuleKeys(effects) {
@@ -31,7 +37,7 @@ func (p *Plan) assertRestores(lib *Library) {
 			if e == nil || e.Restore == "" || p.met[[2]string{st.Call, field}] {
 				continue
 			}
-			if p.assertRestore(lib, st, c, src, field, e.Restore) {
+			if p.assertRestore(lib, st, c, from[field], field, e.Restore) {
 				p.met[[2]string{st.Call, field}] = true
 			}
 		}

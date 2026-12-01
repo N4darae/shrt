@@ -146,3 +146,26 @@ func TestPlanRefusesABatchInAStateWithTheRecordStillInAList(t *testing.T) {
 		t.Fatalf("booking_ids is repeated, so the refused batch sends the cancelled booking in a list: %#v", st.Body["booking_ids"])
 	}
 }
+
+func TestPlanBorrowsTheRestoreOfTheRpcABatchActsAsBesideItsOwnEffects(t *testing.T) {
+	path, ok := chain.EnvelopePath(), chain.EnvelopeOK()
+	contract.ApplyConventions(nil, "result.code", "SUCCESS")
+	t.Cleanup(func() { contract.ApplyConventions(nil, path, ok) })
+	overlay := restoreOverlay() + `    shrt.flat.v1.ScheduleService/CancelMany:
+        summary: cancels several bookings, each exactly as Cancel would
+        required: [booking_ids]
+        fields:
+            booking_ids:
+                from: shrt.flat.v1.ScheduleService/Book->booking_id
+        effects:
+            booking_ids: per_item
+        status: draft
+`
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/CancelMany", libraryFrom(t, overlay), catalogtest.Flat(), "many")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, found := p.Chain.Step("get_slot_after_cancel_many"); !found {
+		t.Fatalf("CancelMany states only per_item itself, so the restore it borrows from Cancel is still asserted:\n%s", strings.Join(p.Notes, "\n"))
+	}
+}
