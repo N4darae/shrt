@@ -40,6 +40,7 @@ type reason struct {
 	Want    string   `json:"want,omitempty"`
 	Got     string   `json:"got,omitempty"`
 	Other   string   `json:"other,omitempty"`
+	Vouch   string   `json:"vouch,omitempty"`
 	Or      []reason `json:"or,omitempty"`
 }
 
@@ -100,6 +101,9 @@ func (r reason) String() string {
 				names[1] += fmt.Sprintf(" +%d more", n)
 			}
 			return "unclear: write " + strings.Join(names, " or ")
+		}
+		if r.Vouch != "" {
+			return fmt.Sprintf("unclear: %s or the read %s: %s read what %s wrote back as expected", who(r.Step, r.RPC), methodName(r.ReadRPC), r.Vouch, r.Step)
 		}
 		return fmt.Sprintf("unclear: %s or the read: answered %s=%s, but %s%s read %s", who(r.Step, r.RPC), shown, valueText(r.Want), methodName(r.ReadRPC), as, valueText(r.Got))
 	case reasonKnockOn:

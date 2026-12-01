@@ -389,10 +389,58 @@ func (a attribution) of(step, path string) reason {
 	if up := a.behind(w); up != w {
 		return a.write(up)
 	}
+	if j := a.vouched(w, a.index(step)); j >= 0 {
+		r := a.write(w)
+		r.Kind, r.Read, r.ReadRPC, r.Vouch = reasonUnclear, step, st.Call, a.rec.Steps[j].ID
+		return r
+	}
 	if !a.movedFor(path)[a.rec.Steps[w].ID] {
 		return a.asBefore(a.index(step), path, w)
 	}
 	return a.write(w)
+}
+
+func (a attribution) vouched(w, at int) int {
+	if w < 0 || at < 0 {
+		return -1
+	}
+	own := stepRefs(a.rec, w)
+	own[a.rec.Steps[w].ID] = true
+	var answered any
+	_ = json.Unmarshal(a.rec.Steps[w].Response, &answered)
+	keys := map[string]bool{}
+	var walk func(v any)
+	walk = func(v any) {
+		switch t := v.(type) {
+		case map[string]any:
+			for k, x := range t {
+				keys[k] = true
+				walk(x)
+			}
+		case []any:
+			for _, x := range t {
+				walk(x)
+			}
+		}
+	}
+	walk(answered)
+	for j := at - 1; j > w; j-- {
+		r := a.rec.Steps[j]
+		if r == nil || isWrite(r) || r.Status != runner.StatusPassed || r.Call == a.rec.Steps[at].Call {
+			continue
+		}
+		content := false
+		for _, e := range r.Expect {
+			content = content || e.Passed && keys[leafOf(e.Path)] && !diff.IDNamedPath(e.Path) && !chain.IsEnvelopePath(e.Path) &&
+				!chain.IsVerdictPath(e.Path) && !chain.IsTransportPath(e.Path)
+		}
+		for ref := range stepRefs(a.rec, j) {
+			if content && own[ref] {
+				return j
+			}
+		}
+	}
+	return -1
 }
 
 func (a attribution) profiled(st *runner.StepRecord, path, other string) reason {

@@ -20,6 +20,9 @@ func (r reason) inRow(head *gateItem) string {
 		if head != nil && r.Read == head.Step {
 			read = asText(r.Profile)
 		}
+		if r.Vouch != "" {
+			read += ", though " + r.Vouch + " read back what " + r.Step + " wrote"
+		}
 		return fmt.Sprintf("unclear: %s %s (%s) or the read%s", rw(r.RPC), r.Step, shortRPC(r.RPC), read)
 	case head == nil || r.Kind == reasonUnclear || r.Kind == reasonKnockOn:
 		return full
