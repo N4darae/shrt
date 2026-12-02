@@ -273,6 +273,21 @@ func ancestorField(lib *Library, cat *catalog.Catalog, c *RPCContract, target st
 	return ""
 }
 
+func reachedCarrier(lib *Library, cat *catalog.Catalog, c *RPCContract, carries func(*catalog.Method) bool) string {
+	rpcs := lib.RPCs()
+	sort.Strings(rpcs)
+	for _, rpc := range rpcs {
+		m, err := cat.Lookup(rpc)
+		if err != nil || chain.IsReadOnlyCall(rpc) || !carries(m) {
+			continue
+		}
+		if ancestorField(lib, cat, c, m.FullName) != "" {
+			return m.FullName
+		}
+	}
+	return ""
+}
+
 func readerIDPath(lib *Library, cat *catalog.Catalog, rpc string) string {
 	rpcs := lib.RPCs()
 	sort.Strings(rpcs)
@@ -548,6 +563,14 @@ func resolveEffects(rpc string, c *RPCContract, lib *Library, cat *catalog.Catal
 				s.form, s.list, s.qty, s.idField, s.entity, s.idPath = "batch", list, qty, id, entity, idPath
 				break
 			}
+			if strings.Contains(path, RefSeparator) {
+				hint := ""
+				if on := reachedCarrier(lib, cat, c, carries(k)); on != "" {
+					hint = fmt.Sprintf(": here on: %s, reached up the from: wiring, whose read rpc answers %s", on, k)
+				}
+				fail("%q is another call's number, which only an effect with on: takes%s", path, hint)
+				continue
+			}
 			f := fieldByName(in, path)
 			if f == nil || f.Repeated || !chain.IsNumericKind(f.Kind) {
 				fail("%q is not a number of the request%s", path, suggest(path, numericNames(in)))
@@ -563,6 +586,11 @@ func resolveEffects(rpc string, c *RPCContract, lib *Library, cat *catalog.Catal
 						break
 					}
 				}
+			}
+			if on := reachedCarrier(lib, cat, c, carries(k)); s.idField == "" && on != "" {
+				fail("no request field is wired with from: to a record that answers %s, but %s, reached up the from: wiring, has a "+
+					"read rpc that does: name it with on: %s", k, shortRPC(on), on)
+				continue
 			}
 			if s.idField == "" && numericAt(m, k) != "" {
 				fail("%s answers %s, but no request field is wired with from: to a record a read rpc answers it for, so plan "+

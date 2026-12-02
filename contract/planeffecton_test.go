@@ -67,3 +67,16 @@ func TestContractLintRefusesARecordTheWiringDoesNotReach(t *testing.T) {
 	}
 	t.Fatal("no read rpc answers held for a doctor, so on: CreateDoctor is refused")
 }
+
+func TestContractLintNamesTheOnARecordReachedUpTheWiringNeeds(t *testing.T) {
+	lib := libraryFrom(t, onOverlay("{increase: shrt.flat.v1.ScheduleService/OpenSlot->capacity}"))
+	for _, is := range contract.LintAll(lib, catalogtest.Flat(), nil) {
+		if strings.Contains(is.Field, "effects.held") {
+			if !strings.Contains(is.Message, "here on: shrt.flat.v1.ScheduleService/OpenSlot") {
+				t.Fatalf("the slot is reached through book and GetSlot answers held, so the refusal names on: OpenSlot: %s", is.Message)
+			}
+			return
+		}
+	}
+	t.Fatal("another call's number without on: is refused")
+}
