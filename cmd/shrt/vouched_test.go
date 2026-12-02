@@ -5,7 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/N4darae/shrt/catalog/catalogtest"
 	"github.com/N4darae/shrt/chain"
+	"github.com/N4darae/shrt/contract"
 	"github.com/N4darae/shrt/runner"
 )
 
@@ -26,15 +28,41 @@ func vouchedRecord(checked string) *runner.Record {
 	return rec
 }
 
+func vouchEnv(t *testing.T, effects string) *env {
+	t.Helper()
+	o, err := contract.LoadOverlayBytes("catalog.yaml", []byte(`apiVersion: shrt/contract/v1
+domain: catalog
+rpcs:
+    shop.catalog.v1.StockService/AddStock:
+        summary: Adds stock.
+        effects:
+            `+effects+`
+        status: draft
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &env{cat: catalogtest.Shop(), lib: contract.NewLibrary([]*contract.Overlay{o}), libOK: true}
+}
+
 func TestAReadAfterTheWriteThatReadItBackAsExpectedMakesTheSuspectUnclear(t *testing.T) {
-	lines := failureRequests(nil, vouchedRecord("product.qty_on_hand"), false)
-	if len(lines) != 1 || !strings.HasPrefix(lines[0], "unclear: write add_stock (StockService/AddStock) or the read ListProducts: "+
+	e := vouchEnv(t, "qty_on_hand: {increase: qty}\n            price_minor: zero")
+	lines := failureRequests(e, vouchedRecord("product.qty_on_hand"), false)
+	if len(lines) == 0 || !strings.HasPrefix(lines[0], "unclear: write add_stock (StockService/AddStock) or the read ListProducts: "+
 		"get_after_add read what add_stock wrote back as expected") {
 		t.Fatalf("get_after_add read back the qty_on_hand add_stock answered, so list failing may be the read's own fault: %q", lines)
 	}
-	lines = failureRequests(nil, vouchedRecord("product.sku"), false)
-	if len(lines) != 1 || !strings.HasPrefix(lines[0], "suspect write add_stock (") {
-		t.Fatalf("get_after_add checked only sku, which add_stock does not answer, so add_stock stays the suspect: %q", lines)
+	lines = failureRequests(e, vouchedRecord("product.sku"), false)
+	if len(lines) == 0 || !strings.HasPrefix(lines[0], "suspect write add_stock (") {
+		t.Fatalf("get_after_add checked only sku, which add_stock does not move, so add_stock stays the suspect: %q", lines)
+	}
+	lines = failureRequests(vouchEnv(t, "qty_on_hand: none\n            price_minor: zero"), vouchedRecord("product.qty_on_hand"), false)
+	if len(lines) == 0 || !strings.HasPrefix(lines[0], "suspect write add_stock (") {
+		t.Fatalf("add_stock's contract says it moves no qty_on_hand, so a read of it vouches for nothing: %q", lines)
+	}
+	lines = failureRequests(nil, vouchedRecord("product.qty_on_hand"), false)
+	if len(lines) == 0 || !strings.HasPrefix(lines[0], "suspect write add_stock (") {
+		t.Fatalf("with no contract nothing says what add_stock moves, so it stays the suspect: %q", lines)
 	}
 }
 

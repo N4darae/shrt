@@ -406,24 +406,15 @@ func (a attribution) vouched(w, at int) int {
 	}
 	own := stepRefs(a.rec, w)
 	own[a.rec.Steps[w].ID] = true
-	var answered any
-	_ = json.Unmarshal(a.rec.Steps[w].Response, &answered)
 	keys := map[string]bool{}
-	var walk func(v any)
-	walk = func(v any) {
-		switch t := v.(type) {
-		case map[string]any:
-			for k, x := range t {
-				keys[k] = true
-				walk(x)
-			}
-		case []any:
-			for _, x := range t {
-				walk(x)
-			}
+	for k, eff := range a.e.effectsOf(a.rec.Steps[w].Call) {
+		if eff != nil && eff.Is != contract.EffectNone && eff.Is != contract.EffectPerItem {
+			keys[k] = true
 		}
 	}
-	walk(answered)
+	if len(keys) == 0 {
+		return -1
+	}
 	for j := at - 1; j > w; j-- {
 		r := a.rec.Steps[j]
 		if r == nil || isWrite(r) || r.Status != runner.StatusPassed || r.Call == a.rec.Steps[at].Call {
