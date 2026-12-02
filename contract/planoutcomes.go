@@ -52,7 +52,7 @@ func (p *Plan) assertOutcomes(lib *Library) {
 			}
 		}
 		for _, e := range statedValues(m, c) {
-			if !hasExpectOn(st, e.Path) {
+			if p.isTargetStep(st.ID) && !hasExpectOn(st, e.Path) {
 				extra = append(slices.DeleteFunc(extra, func(x chain.Expectation) bool { return x.Path == e.Path }), e)
 			}
 		}

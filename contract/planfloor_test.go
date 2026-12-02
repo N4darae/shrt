@@ -245,3 +245,25 @@ func TestAStatedEqualTakesOnlyANumberTheEmptyStringOrACode(t *testing.T) {
 		}
 	}
 }
+
+func TestAStatedEqualHoldsOnlyOnTheStepThatSendsTheContractsValues(t *testing.T) {
+	chain.SetEnvelope("status.code", "SUCCESS")
+	defer chain.SetEnvelope("", "")
+	overlay := strings.Replace(factsOverlay, `qty_on_hand: the level after the add`, `qty_on_hand: equals 5, the first add on a new product`, 1)
+	overlay = strings.Replace(overlay, `        terminal:`, `        failures:
+            - reason: QTY_TOO_LOW
+              field: qty
+              when: qty is less than 1
+        terminal:`, 1)
+	p, err := contract.BuildPlan(shopAddStock, shopLibrary(t, overlay), catalogtest.Shop(), "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, st := range p.Chain.Steps {
+		for _, e := range st.Expect {
+			if e.Path == "qty_on_hand" && fmt.Sprint(e.Equals) == "5" && st.ID != "add_stock" {
+				t.Fatalf("%s sends qty %v, not the contract's 5, so it cannot be held to equals 5", st.ID, st.Body["qty"])
+			}
+		}
+	}
+}
