@@ -153,7 +153,7 @@ var operatorWords = []string{"admin", "staff", "operator", "employee", "internal
 
 func roleLogin(best catalog.LoginCandidate, found []catalog.LoginCandidate, role string) catalog.LoginCandidate {
 	for _, c := range found {
-		if c.Method != nil && slices.Contains(namecase.Words(c.Method.Name), role) {
+		if c.Method != nil && c.Score >= loginConfidence && slices.Contains(namecase.Words(c.Method.Name), role) {
 			return c
 		}
 	}

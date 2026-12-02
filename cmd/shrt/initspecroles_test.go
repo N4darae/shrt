@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/N4darae/shrt/catalog"
 	"github.com/N4darae/shrt/catalog/catalogtest"
 	"github.com/N4darae/shrt/config"
 )
@@ -56,5 +57,17 @@ func TestInitGivesARoleTheLoginNamedForItAndKeepsTheOperatorLoginAsDefault(t *te
 		if patient == nil || patient.Call != "shrt.roles.v1.AuthService/PatientLogin" || patient.Body["pin"] != "${env.PATIENT_PASSWORD}" {
 			t.Fatalf("the patient profile logs in through PatientLogin with its pin: %+v", patient)
 		}
+	}
+}
+
+func TestARoleLoginIsNeverASignUpThatAlsoAnswersAToken(t *testing.T) {
+	best := catalog.LoginCandidate{Method: &catalog.Method{Name: "Login"}, Score: 8}
+	signUp := catalog.LoginCandidate{Method: &catalog.Method{Name: "RegisterPatient"}, Score: 4}
+	if got := roleLogin(best, []catalog.LoginCandidate{best, signUp}, "patient"); got.Method.Name != "Login" {
+		t.Fatalf("RegisterPatient answers a token but is no login, so the patient logs in through Login: got %s", got.Method.Name)
+	}
+	login := catalog.LoginCandidate{Method: &catalog.Method{Name: "PatientLogin"}, Score: 8}
+	if got := roleLogin(best, []catalog.LoginCandidate{best, signUp, login}, "patient"); got.Method.Name != "PatientLogin" {
+		t.Fatalf("PatientLogin is the patient's login: got %s", got.Method.Name)
 	}
 }
