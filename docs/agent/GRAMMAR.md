@@ -227,6 +227,7 @@ Produced by resolving each form against a fixture scope:
 | `restore` | string |  | The state from which this write gives back what a decrease took, e.g. `{balance: {restore: POSTED}}`. |
 | `sum` | string |  | `<list>.<qty>`: the key is the sum over the lines of qty times `times`; a 64-bit key also gets a line past 2^32. |
 | `times` | string |  | The price in the request of the record each line names: `{total: {sum: lines.qty, times: unit_price}}`. |
+| `on` | string |  | The rpc that makes the record holding the key, when no request field names it but one reaches it up the `from:` wiring (PayInvoice's invoice, its appointment, then the patient): `{balance_cents: {decrease: amount_cents, on: RegisterPatient}}`. A read rpc wired to that record must answer the key. With `on`, the amount may be another call's request number, `<rpc>->field`, as `{increase: CreateDoctor->visit_fee_cents, on: RegisterPatient}`; the plan takes it from that call in the chain. |
 
 ### `failures[]`
 

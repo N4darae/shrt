@@ -34,6 +34,8 @@ type stockRule struct {
 	at        string
 	sign      int64
 	words     []string
+	qtyRef    *Ref
+	through   bool
 }
 
 type batchRule struct {
@@ -69,6 +71,7 @@ type totalRule struct {
 }
 
 type effectRules struct {
+	on       map[string][]*stockRule
 	increase map[string]*stockRule
 	batch    map[string]*batchRule
 	reserve  map[string]*reserveRule
@@ -147,13 +150,23 @@ func (p *Plan) effectRules(lib *Library) *effectRules {
 }
 
 func (p *Plan) buildEffectRules(lib *Library) *effectRules {
-	r := &effectRules{increase: map[string]*stockRule{}, batch: map[string]*batchRule{}, reserve: map[string]*reserveRule{},
+	r := &effectRules{on: map[string][]*stockRule{}, increase: map[string]*stockRule{}, batch: map[string]*batchRule{}, reserve: map[string]*reserveRule{},
 		total: map[string]*totalRule{}, byEntity: map[string]*stockRule{}, orders: map[string]bool{}, lines: map[string]lineSpec{}, specs: map[string][]effectSpec{}}
 	rpcs := lib.RPCs()
 	sort.Strings(rpcs)
 	for _, rpc := range rpcs {
 		if c, ok := lib.Get(rpc); ok && !chain.IsReadOnlyCall(rpc) {
 			r.specs[rpc], _ = resolveEffects(rpc, c, lib, p.cat)
+		}
+	}
+	for _, rpc := range rpcs {
+		for i := range r.specs[rpc] {
+			if sp := &r.specs[rpc][i]; sp.form == "on" {
+				s := p.statedStock(lib, rpc, sp)
+				s.qtyRef, s.through = sp.qtyRef, true
+				r.on[rpc] = append(r.on[rpc], s)
+				r.register(s)
+			}
 		}
 	}
 	for _, rpc := range rpcs {
@@ -574,6 +587,62 @@ func stepRefIn(v any) string {
 	return src
 }
 
+func (p *Plan) ancestorOf(st *chain.Step, rpc string) string {
+	seen := map[string]bool{}
+	queue := referencedSteps(st.Body)
+	for len(queue) > 0 {
+		id := queue[0]
+		queue = queue[1:]
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		src := p.stepByID(id)
+		if src == nil {
+			continue
+		}
+		if canonicalCall(p.cat, src.Call) == rpc {
+			return id
+		}
+		queue = append(queue, referencedSteps(src.Body)...)
+	}
+	return ""
+}
+
+func (p *Plan) levelReader(lib *Library, prod *chain.Step, idPath, moved string) (entityRead, bool) {
+	pm, err := p.cat.Lookup(prod.Call)
+	if err != nil {
+		return entityRead{}, false
+	}
+	rpcs := lib.RPCs()
+	sort.Strings(rpcs)
+	for _, rpc := range rpcs {
+		c, _ := lib.Get(rpc)
+		rm, err := p.cat.Lookup(rpc)
+		if !chain.IsReadOnlyCall(rpc) || err != nil || rm.Streaming() || levelPath(rm, moved) == "" {
+			continue
+		}
+		for _, name := range sortedFieldNames(c.Fields) {
+			if ref, err := ParseRef(c.Fields[name].From); err == nil && canonicalCall(p.cat, ref.RPC) == pm.FullName && ref.Path == idPath {
+				return entityRead{producer: prod, idPath: idPath, reader: rm, contract: c, field: name, carrier: carrierHolding(rm, moved)}, true
+			}
+		}
+	}
+	return entityRead{}, false
+}
+
+func levelPath(m *catalog.Method, field string) string {
+	if carrier := carrierHolding(m, field); carrier != "" {
+		return carrier + "." + field
+	}
+	for _, f := range catalog.DescribeMessage(m.Output()).Fields {
+		if f.Name == field && !f.Repeated && chain.IsNumericKind(f.Kind) {
+			return field
+		}
+	}
+	return ""
+}
+
 func carrierHolding(m *catalog.Method, field string) string {
 	for _, out := range catalog.DescribeMessage(m.Output()).Fields {
 		if out.Kind != "message" || out.Repeated || out.Name == chain.EnvelopeField() {
@@ -590,7 +659,7 @@ func carrierHolding(m *catalog.Method, field string) string {
 
 func (p *Plan) assertEffects(lib *Library) {
 	r := p.effectRules(lib)
-	if len(r.increase) == 0 && len(r.total) == 0 {
+	if len(r.increase) == 0 && len(r.total) == 0 && len(r.on) == 0 {
 		return
 	}
 	if _, _, md := p.effectPass(lib, r, false); len(md.unread) > 0 || len(md.moving) > 0 {
@@ -654,6 +723,10 @@ func (p *Plan) readBeforeMoves(lib *Library, moving map[string][]string) {
 				continue
 			}
 			read.ID = p.freeProbeID(base+"_before_"+st.ID, reserved)
+			if p.levelReads == nil {
+				p.levelReads = map[string]bool{}
+			}
+			p.levelReads[read.ID] = true
 			read.Description = fmt.Sprintf("the %s as it stands before %s, read first so a read that answers from what it saw before the write fails the read after it.",
 				read.Description, st.ID)
 			p.insertBefore(st.ID, read)
@@ -691,6 +764,9 @@ func (p *Plan) movedRead(lib *Library, r *effectRules, e string) (*chain.Step, s
 		return nil, "", false
 	}
 	en, ok := p.readerFor(lib, prod, s.idPath)
+	if !ok || levelPath(en.reader, s.moved) == "" {
+		en, ok = p.levelReader(lib, prod, s.idPath, s.moved)
+	}
 	if !ok {
 		return nil, "", false
 	}
@@ -703,8 +779,12 @@ func (p *Plan) movedRead(lib *Library, r *effectRules, e string) (*chain.Step, s
 	}
 	body := catalog.ScaffoldWith(en.reader.Input(), catalog.ScaffoldOptions{})
 	setBodyPath(body, en.field, "${"+prod.ID+"."+en.idPath+"}")
+	noun := en.carrier
+	if noun == "" {
+		noun = s.moved
+	}
 	read := &chain.Step{
-		Description: en.carrier,
+		Description: noun,
 		Call:        en.reader.FullName,
 		Auth:        en.contract.Auth,
 		Body:        body,
@@ -763,6 +843,29 @@ func (p *Plan) effectPass(lib *Library, r *effectRules, apply bool) (map[string]
 			continue
 		}
 		handled := false
+		for _, s := range r.on[rpc] {
+			handled = true
+			e := p.ancestorOf(st, s.entityRPC)
+			if md.stockOf[e] == nil {
+				continue
+			}
+			q, lit := numericValue(st.Body[s.qtyField])
+			if s.qtyRef != nil {
+				q, lit = 0, false
+				if src := p.stepByID(p.ancestorOf(st, s.qtyRef.RPC)); src != nil {
+					v, _ := bodyValue(src.Body, s.qtyRef.Path)
+					q, lit = numericValue(v)
+				}
+			}
+			p.moveStock(md, e, s.sign*q, lit && out == outcomeSuccess)
+			if s.at != "" && md.known[e] && md.set(st, s.at, md.level[e]) {
+				mark("increase", st.ID)
+			}
+			if out == outcomeSuccess && md.known[e] && p.isTargetStep(st.ID) {
+				md.movedBy(st, e)
+				md.pending, md.waiting = st, append(md.waiting, e)
+			}
+		}
 		if s := r.increase[rpc]; s != nil {
 			handled = true
 			if e := stepRefIn(st.Body[s.idField]); md.stockOf[e] != nil {
@@ -1185,8 +1288,8 @@ func (p *Plan) assertReadEffects(lib *Library, st *chain.Step, md *effectModel, 
 		}
 		id := stepRefIn(st.Body[key])
 		md.waiting = removeString(md.waiting, id)
-		if s := md.stockOf[id]; s != nil && ref.RPC == s.entityRPC && md.dirty[id] {
-			if carrier := carrierHolding(m, s.moved); carrier != "" && (md.replaceEcho(st, carrier+"."+s.moved, md.level[id]) || md.set(st, carrier+"."+s.moved, md.level[id])) {
+		if s := md.stockOf[id]; s != nil && ref.RPC == s.entityRPC && (md.dirty[id] || p.levelReads[st.ID] && md.known[id]) {
+			if path := levelPath(m, s.moved); path != "" && (md.replaceEcho(st, path, md.level[id]) || md.set(st, path, md.level[id])) {
 				mark("read", st.ID)
 			}
 		}

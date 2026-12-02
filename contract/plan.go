@@ -44,6 +44,7 @@ type Plan struct {
 	moved    map[string]bool
 
 	stateFixtures map[string]int
+	levelReads    map[string]bool
 }
 
 type PlanOptions struct {

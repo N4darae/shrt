@@ -1,0 +1,69 @@
+package contract_test
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/N4darae/shrt/catalog/catalogtest"
+	"github.com/N4darae/shrt/chain"
+	"github.com/N4darae/shrt/contract"
+)
+
+func onOverlay(attend string) string {
+	overlay := strings.Replace(flatRestoreOverlay, `        exports:
+            slot_id: the slot opened`, `        effects:
+            held: zero
+        exports:
+            slot_id: the slot opened`, 1)
+	overlay = strings.Replace(overlay, `        exports:
+            booking_id: the booking made`, `        effects:
+            held: none
+        exports:
+            booking_id: the booking made`, 1)
+	return strings.Replace(overlay, `        exports:
+            visit_id: the visit recorded`, `        effects:
+            held: `+attend+`
+        exports:
+            visit_id: the visit recorded`, 1)
+}
+
+func TestPlanTracksALevelOnARecordReachedUpTheWiring(t *testing.T) {
+	path, ok := chain.EnvelopePath(), chain.EnvelopeOK()
+	contract.ApplyConventions(nil, "result.code", "SUCCESS")
+	t.Cleanup(func() { contract.ApplyConventions(nil, path, ok) })
+	lib := libraryFrom(t, onOverlay("{increase: shrt.flat.v1.ScheduleService/OpenSlot->capacity, on: shrt.flat.v1.ScheduleService/OpenSlot}"))
+	for _, is := range contract.LintAll(lib, catalogtest.Flat(), nil) {
+		if strings.Contains(is.Field, "effects") {
+			t.Fatalf("Attend reaches the slot through book, and GetSlot answers held: %+v", is)
+		}
+	}
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/Attend", lib, catalogtest.Flat(), "attend")
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, found := p.Chain.Step("get_slot_after_attend")
+	if !found {
+		ids := []string{}
+		for _, st := range p.Chain.Steps {
+			ids = append(ids, st.ID)
+		}
+		t.Fatalf("attend moves the slot's held, so the slot is read after it: %v\n%s", ids, strings.Join(p.Notes, "\n"))
+	}
+	for _, e := range after.Expect {
+		if e.Path == "slot.held" && fmt.Sprint(e.Equals) == "3" {
+			return
+		}
+	}
+	t.Fatalf("held starts at 0, book leaves it, attend adds open_slot's capacity 3: %+v", after.Expect)
+}
+
+func TestContractLintRefusesARecordTheWiringDoesNotReach(t *testing.T) {
+	lib := libraryFrom(t, onOverlay("{increase: shrt.flat.v1.ScheduleService/OpenSlot->capacity, on: shrt.flat.v1.ScheduleService/CreateDoctor}"))
+	for _, is := range contract.LintAll(lib, catalogtest.Flat(), nil) {
+		if strings.Contains(is.Field, "effects.held") {
+			return
+		}
+	}
+	t.Fatal("no read rpc answers held for a doctor, so on: CreateDoctor is refused")
+}

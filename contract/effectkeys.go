@@ -26,12 +26,13 @@ type Effect struct {
 	Restore  string `yaml:"restore,omitempty" json:"restore,omitempty"`
 	Sum      string `yaml:"sum,omitempty" json:"sum,omitempty"`
 	Times    string `yaml:"times,omitempty" json:"times,omitempty"`
+	On       string `yaml:"on,omitempty" json:"on,omitempty"`
 	Is       string `yaml:"-" json:"is,omitempty"`
 }
 
 var (
 	effectWords = []string{EffectNone, EffectZero, EffectPerItem}
-	effectKeys  = []string{"increase", "decrease", "of", "restore", "sum", "times"}
+	effectKeys  = []string{"increase", "decrease", "of", "restore", "sum", "times", "on"}
 )
 
 const effectShape = "none, zero, per_item, or a map such as {increase: <request field>}"
@@ -94,6 +95,8 @@ func (e *Effect) decode(n *yaml.Node) error {
 			e.Sum = v
 		case "times":
 			e.Times = v
+		case "on":
+			e.On = v
 		}
 	}
 	stated := 0
@@ -109,6 +112,10 @@ func (e *Effect) decode(n *yaml.Node) error {
 		return fmt.Errorf("sum and times go together: {sum: <list>.<qty>, times: <price field>}")
 	case e.Of != "" && e.Increase == "" && e.Decrease == "":
 		return fmt.Errorf("of goes with increase or decrease")
+	case e.On != "" && e.Increase == "" && e.Decrease == "":
+		return fmt.Errorf("on goes with increase or decrease")
+	case e.On != "" && e.Of != "":
+		return fmt.Errorf("on and of do not go together: of names the record whose lines move it, on the record that holds it")
 	}
 	return nil
 }
@@ -126,7 +133,7 @@ func (e *Effect) String() string {
 		return e.Is
 	}
 	parts := []string{}
-	for _, kv := range [][2]string{{"increase", e.Increase}, {"decrease", e.Decrease}, {"of", e.Of}, {"restore", e.Restore}, {"sum", e.Sum}, {"times", e.Times}} {
+	for _, kv := range [][2]string{{"increase", e.Increase}, {"decrease", e.Decrease}, {"of", e.Of}, {"restore", e.Restore}, {"sum", e.Sum}, {"times", e.Times}, {"on", e.On}} {
 		if kv[1] != "" {
 			parts = append(parts, kv[0]+": "+kv[1])
 		}
@@ -200,6 +207,7 @@ type effectSpec struct {
 	ofPath  string
 	price   string
 	text    string
+	qtyRef  *Ref
 }
 
 func readBackNumber(lib *Library, cat *catalog.Catalog, rpc, field string) string {
@@ -224,6 +232,58 @@ func readBackNumber(lib *Library, cat *catalog.Catalog, rpc, field string) strin
 			}
 			if at := numericAt(rm, field); at != "" {
 				return at
+			}
+		}
+	}
+	return ""
+}
+
+func ancestorField(lib *Library, cat *catalog.Catalog, c *RPCContract, target string) string {
+	for _, name := range sortedFieldNames(c.Fields) {
+		if strings.Contains(name, ".") {
+			continue
+		}
+		ref, ok := writeRef(c, name, cat)
+		if !ok {
+			continue
+		}
+		seen := map[string]bool{}
+		queue := []string{ref.RPC}
+		for depth := 0; len(queue) > 0 && depth < 8; depth++ {
+			next := []string{}
+			for _, rpc := range queue {
+				if rpc == target {
+					return name
+				}
+				if seen[rpc] {
+					continue
+				}
+				seen[rpc] = true
+				if pc, ok := lib.Get(rpc); ok {
+					for _, f := range sortedFieldNames(pc.Fields) {
+						if r, ok := writeRef(pc, f, cat); ok {
+							next = append(next, r.RPC)
+						}
+					}
+				}
+			}
+			queue = next
+		}
+	}
+	return ""
+}
+
+func readerIDPath(lib *Library, cat *catalog.Catalog, rpc string) string {
+	rpcs := lib.RPCs()
+	sort.Strings(rpcs)
+	for _, reader := range rpcs {
+		c, ok := lib.Get(reader)
+		if !ok || !chain.IsReadOnlyCall(reader) {
+			continue
+		}
+		for _, name := range sortedFieldNames(c.Fields) {
+			if ref, err := ParseRef(c.Fields[name].From); err == nil && canonicalCall(cat, ref.RPC) == rpc {
+				return ref.Path
 			}
 		}
 	}
@@ -409,6 +469,43 @@ func resolveEffects(rpc string, c *RPCContract, lib *Library, cat *catalog.Catal
 			path := e.Increase
 			if e.Decrease != "" {
 				path, s.sign = e.Decrease, -1
+			}
+			if e.On != "" {
+				om, err := cat.Lookup(e.On)
+				if err != nil {
+					fail("on: %q names no rpc", e.On)
+					continue
+				}
+				if !carries(k)(om) {
+					fail("on: neither %s nor a read rpc wired to it with from: answers %s", shortRPC(om.FullName), k)
+					continue
+				}
+				start := ancestorField(lib, cat, c, om.FullName)
+				if start == "" {
+					fail("on: no request field of %s reaches %s through from: wiring", shortRPC(m.FullName), shortRPC(om.FullName))
+					continue
+				}
+				if strings.Contains(path, RefSeparator) {
+					ref, err := ParseRef(path)
+					qm, lerr := cat.Lookup(ref.RPC)
+					if err != nil || lerr != nil {
+						fail("%q names no rpc's request field (<rpc>->field)", path)
+						continue
+					}
+					if f, ok := catalog.FieldAt(catalog.DescribeMessage(qm.Input()).Fields, chain.SplitPath(ref.Path)); !ok || f.Repeated || !chain.IsNumericKind(f.Kind) {
+						fail("%q is not a number in the request of %s", ref.Path, shortRPC(qm.FullName))
+						continue
+					}
+					ref.RPC = qm.FullName
+					s.qtyRef = &ref
+				} else if f := fieldByName(in, path); f == nil || f.Repeated || !chain.IsNumericKind(f.Kind) {
+					fail("%q is not a number of the request%s", path, suggest(path, numericNames(in)))
+					continue
+				} else {
+					s.qty = f.Name
+				}
+				s.form, s.idField, s.entity, s.idPath = "on", start, om.FullName, readerIDPath(lib, cat, om.FullName)
+				break
 			}
 			if e.Of != "" {
 				ref, ok := writeRef(c, e.Of, cat)
