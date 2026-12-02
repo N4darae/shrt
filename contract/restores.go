@@ -144,17 +144,40 @@ func (p *Plan) restoredRecord(lib *Library, st *chain.Step, c *RPCContract, src,
 var actsAsText = regexp.MustCompile(`\bas\s+([A-Z][A-Za-z0-9]*)\s+(?:would|does)\b`)
 
 func (p *Plan) actsAs(lib *Library, rpc string, c *RPCContract) (string, *RPCContract) {
+	return actsAsIn(lib, p.cat, rpc, c)
+}
+
+func EffectsActingAs(lib *Library, cat *catalog.Catalog, rpc string) Effects {
+	c, ok := lib.Get(canonicalCall(cat, rpc))
+	if !ok {
+		return nil
+	}
+	_, ac := actsAsIn(lib, cat, rpc, c)
+	if ac == nil || len(ac.Effects) == 0 {
+		return c.Effects
+	}
+	out := Effects{}
+	for field, e := range ac.Effects {
+		out[field] = e
+	}
+	for field, e := range c.Effects {
+		out[field] = e
+	}
+	return out
+}
+
+func actsAsIn(lib *Library, cat *catalog.Catalog, rpc string, c *RPCContract) (string, *RPCContract) {
 	m := actsAsText.FindStringSubmatch(c.Summary)
 	if m == nil {
 		return "", nil
 	}
-	own := canonicalCall(p.cat, rpc)
+	own := canonicalCall(cat, rpc)
 	service := own[:strings.LastIndex(own, "/")+1]
 	rpcs := lib.RPCs()
 	sort.Strings(rpcs)
 	found := ""
 	for _, r := range rpcs {
-		full := canonicalCall(p.cat, r)
+		full := canonicalCall(cat, r)
 		if shortRPC(full) != m[1] || full == own {
 			continue
 		}

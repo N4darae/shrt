@@ -169,3 +169,20 @@ func TestPlanBorrowsTheRestoreOfTheRpcABatchActsAsBesideItsOwnEffects(t *testing
 		t.Fatalf("CancelMany states only per_item itself, so the restore it borrows from Cancel is still asserted:\n%s", strings.Join(p.Notes, "\n"))
 	}
 }
+
+func TestEffectsActingAsMergeTheBorrowedRpcsUnderTheOwn(t *testing.T) {
+	overlay := restoreOverlay() + `    shrt.flat.v1.ScheduleService/CancelMany:
+        summary: cancels several bookings, each exactly as Cancel would
+        required: [booking_ids]
+        fields:
+            booking_ids:
+                from: shrt.flat.v1.ScheduleService/Book->booking_id
+        effects:
+            booking_ids: per_item
+        status: draft
+`
+	got := contract.EffectsActingAs(libraryFrom(t, overlay), catalogtest.Flat(), "shrt.flat.v1.ScheduleService/CancelMany")
+	if got["booking_ids"] == nil || got["remaining_capacity"] == nil || got["remaining_capacity"].Restore != "BOOKING_STATUS_BOOKED" {
+		t.Fatalf("CancelMany states per_item and borrows Cancel's restore of remaining_capacity, which attribution reads too: %v", got)
+	}
+}

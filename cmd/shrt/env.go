@@ -67,7 +67,7 @@ func configLoadError(wd string, err error) error {
 
 func (e *env) effectsOf(call string) contract.Effects {
 	if c := e.contractOf(call); c != nil {
-		return c.Effects
+		return contract.EffectsActingAs(e.lib, e.cat, call)
 	}
 	return nil
 }
