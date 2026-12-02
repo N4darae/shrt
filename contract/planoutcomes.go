@@ -159,7 +159,10 @@ func hasExpectation(list []chain.Expectation, path string) bool {
 	return false
 }
 
-var aboveZero = regexp.MustCompile(`(?i)\b(?:more|greater) than (?:0|zero)\b|\bpositive\b|\bnon-?zero\b|\babove (?:0|zero)\b`)
+var (
+	aboveZero    = regexp.MustCompile(`(?i)\b(?:more|greater) than (?:0|zero)\b|\bpositive\b|\babove (?:0|zero)\b`)
+	notAboveZero = regexp.MustCompile(`(?i)\b(?:non-?|not |never |no longer )positive\b|\b(?:not|never) (?:more|greater) than (?:0|zero)\b|\b(?:not|never) above (?:0|zero)\b`)
+)
 
 var statedEqual = regexp.MustCompile(`^\s*(?i:equals)\s+((?i:the empty string|an empty string)|""|''|-?\d+|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|[A-Z]{2,}[A-Z0-9]*)(?:\s*$|[\s,;.(])`)
 
@@ -204,7 +207,7 @@ func statedFloors(m *catalog.Method, c *RPCContract) []chain.Expectation {
 		}
 		own := c.Exports[name] + " " + c.Terminal[name] + " " + c.SoftSignals[name]
 		switch {
-		case aboveZero.MatchString(own) && !conditionalClause.MatchString(own):
+		case aboveZero.MatchString(own) && !notAboveZero.MatchString(own) && !conditionalClause.MatchString(own):
 			out = append(out, chain.Expectation{Path: name, Gt: 0})
 		case neverNegative.MatchString(said):
 			out = append(out, chain.Expectation{Path: name, Gte: 0})

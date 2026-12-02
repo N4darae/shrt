@@ -267,3 +267,29 @@ func TestAStatedEqualHoldsOnlyOnTheStepThatSendsTheContractsValues(t *testing.T)
 		}
 	}
 }
+
+func TestANegatedPositiveIsNoFloor(t *testing.T) {
+	chain.SetEnvelope("status.code", "SUCCESS")
+	defer chain.SetEnvelope("", "")
+	for text, want := range map[string]bool{
+		"the level after the add, positive":        true,
+		"the change, non-positive for a return":    false,
+		"nonzero; negative for a refund":           false,
+		"not positive once the shelf is emptied":   false,
+		"never more than 0 after a full write-off": false,
+	} {
+		overlay := strings.Replace(factsOverlay, `qty_on_hand: the level after the add`, `qty_on_hand: `+text, 1)
+		p, err := contract.BuildPlan(shopAddStock, shopLibrary(t, overlay), catalogtest.Shop(), "p")
+		if err != nil {
+			t.Fatal(err)
+		}
+		st, _ := p.Chain.Step("add_stock")
+		got := false
+		for _, e := range st.Expect {
+			got = got || e.Path == "qty_on_hand" && fmt.Sprint(e.Gt) == "0"
+		}
+		if got != want {
+			t.Errorf("%q: gt 0 asserted %v, want %v", text, got, want)
+		}
+	}
+}
