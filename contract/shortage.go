@@ -156,8 +156,9 @@ func (p *Plan) addExactStockProbe(lib *Library, st *chain.Step, m *catalog.Metho
 		supplied, ok := p.suppliedFor(lib, st.Call, refs)
 		key := strings.Join(refs, ",")
 		if !ok || seen[key] {
-			p.gap("step %s: no write in the chain adds a known quantity to the item at %s on its own, so no probe asks "+
-				"for exactly the stock on hand (%s): plan the rpc that adds it (needs:)", st.ID, path, f.Label())
+			p.gap("step %s: the %s probe asks for more than any fixture holds, but no other write in the chain puts a known "+
+				"amount on what %s draws from, so no probe asks for exactly what is there: plan the rpc that puts it there (needs:), "+
+				"with that amount in its effects", st.ID, f.Label(), path)
 			return
 		}
 		seen[key] = true
