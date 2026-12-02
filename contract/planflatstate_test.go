@@ -248,3 +248,31 @@ func TestATimestampMovedByALaterWriteIsAssertedAsThatWriteSentIt(t *testing.T) {
 	}
 	t.Fatalf("slot.starts_at is asserted: %+v", st.Expect)
 }
+
+func TestAStatusFactThatNegatesOrHedgesAStateAssertsNone(t *testing.T) {
+	path, ok := chain.EnvelopePath(), chain.EnvelopeOK()
+	contract.ApplyConventions(nil, "result.code", "SUCCESS")
+	t.Cleanup(func() { contract.ApplyConventions(nil, path, ok) })
+	for text, want := range map[string]string{
+		"BOOKING_STATUS_CANCELLED after success":            "BOOKING_STATUS_CANCELLED",
+		"the booking's status after the call, never booked": "",
+		"the status it now has, e.g. BOOKED":                "",
+		"BOOKING_STATUS_BOOKED until Cancel runs":           "",
+	} {
+		overlay := strings.Replace(flatStatesOverlay, "status: BOOKING_STATUS_CANCELLED after success", "status: "+text, 1)
+		p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/Cancel", libraryFrom(t, overlay), catalogtest.Flat(), "cancel")
+		if err != nil {
+			t.Fatal(err)
+		}
+		st, _ := p.Chain.Step("cancel")
+		got := ""
+		for _, e := range st.Expect {
+			if e.Path == "status" && e.Equals != nil {
+				got = fmt.Sprint(e.Equals)
+			}
+		}
+		if got != want {
+			t.Errorf("%q: want status equals %q, got %q", text, want, got)
+		}
+	}
+}

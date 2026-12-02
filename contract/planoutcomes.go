@@ -510,7 +510,7 @@ func (p *Plan) exportedFieldExpectations(st *chain.Step, m *catalog.Method, c *R
 		if f == nil || f.Repeated || f.MapKey != "" {
 			continue
 		}
-		if said := c.Exports[f.Name] + " " + c.Terminal[f.Name]; f.Kind == "enum" && len(f.EnumValues) > 1 && !conditionalClause.MatchString(said) {
+		if said := c.Exports[f.Name] + " " + c.Terminal[f.Name]; f.Kind == "enum" && len(f.EnumValues) > 1 && !conditionalClause.MatchString(said) && !hedged.MatchString(said) {
 			if states := failureStates(Failure{When: said}, f.EnumValues[1:], enumShort(f.EnumValues)); len(states) == 1 {
 				out = append(out, chain.Expectation{Path: f.Name, Equals: states[0]})
 				continue
@@ -569,6 +569,8 @@ func (p *Plan) takenFrom(m *catalog.Method, field string) bool {
 	}
 	return false
 }
+
+var hedged = regexp.MustCompile(`(?i)\b(?:never|no longer|not|until|once|before|for example|such as|like)\b|\be\.g\.`)
 
 var conditionalClause = regexp.MustCompile(`(?i)\b(?:if|when|whenever|unless|only|may|might|optionally|empty)\b`)
 
