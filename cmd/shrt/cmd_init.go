@@ -391,6 +391,10 @@ func scaffoldAuth(cfg *config.Config, found []catalog.LoginCandidate, verbose bo
 	for _, r := range roles {
 		fmt.Printf("      role profile %s\n", r)
 	}
+	if len(roles) > 0 {
+		fmt.Println("      a role's login needs its account to exist: if the backend starts empty, write a chain that creates it " +
+			"and name it in that profile's setup: (GRAMMAR.md §4), which runs when the login is refused")
+	}
 	for _, r := range unnamedRoleSets(cfg, os.Environ()) {
 		fmt.Printf("      %s\n", r)
 	}

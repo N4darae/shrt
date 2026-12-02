@@ -22,7 +22,7 @@ func TestInitAddsARoleProfileTheSpecNamesAndSaysWhichCredentialsItSkipped(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Auth == nil || cfg.Auth.Profiles["patient"] == nil || !strings.Contains(out, "role profile patient") {
+	if cfg.Auth == nil || cfg.Auth.Profiles["patient"] == nil || !strings.Contains(out, "role profile patient") || !strings.Contains(out, "setup:") {
 		t.Fatalf("SPEC.md names patient and its credentials are exported, so init adds the profile:\n%s", out)
 	}
 	if _, bogus := cfg.Auth.Profiles["warehouse"]; bogus || !strings.Contains(out, "WAREHOUSE_USER and WAREHOUSE_PASSWORD are set, but no .md file") {
