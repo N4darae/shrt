@@ -349,11 +349,12 @@ func (p *Plan) readerFor(lib *Library, prod *chain.Step, idPath string) (entityR
 
 func (p *Plan) readerMatching(lib *Library, prod *chain.Step, idPath string, needScalars bool) (entityRead, bool) {
 	pm, err := p.cat.Lookup(prod.Call)
-	if err != nil {
+	segs := chain.SplitPath(idPath)
+	if err != nil || len(segs) == 0 {
 		return entityRead{}, false
 	}
 	carrierMsg := ""
-	head := chain.SplitPath(idPath)[0]
+	head := segs[0]
 	for _, f := range catalog.DescribeMessage(pm.Output()).Fields {
 		if f.Name == head && f.Kind == "message" && !f.Repeated {
 			carrierMsg = f.Message
