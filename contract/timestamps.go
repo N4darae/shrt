@@ -8,6 +8,7 @@ import (
 
 	"github.com/N4darae/shrt/catalog"
 	"github.com/N4darae/shrt/chain"
+	"github.com/N4darae/shrt/namecase"
 )
 
 var durationPhrase = regexp.MustCompile(`(?i)\b(\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|sixty)[\s-]*(seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?)\b`)
@@ -100,7 +101,10 @@ func (p *Plan) timestampExpectations(step *chain.Step, m *catalog.Method, c *RPC
 				"assert it with a bound you compute, or not at all", id, path)
 			continue
 		}
+		src, key := p.sentTimestamp(step, m, path)
 		switch {
+		case src != "" && !isExpiryName(last) && !isStampName(last):
+			out = append(out, chain.Expectation{Path: path, Equals: "${steps." + src + ".request." + key + "}"})
 		case isExpiryName(last):
 			texts := []string{note, c.Summary, c.Note, domain}
 			var secs int64
@@ -136,4 +140,32 @@ func (p *Plan) timestampExpectations(step *chain.Step, m *catalog.Method, c *RPC
 		}
 	}
 	return out
+}
+
+func (p *Plan) sentTimestamp(step *chain.Step, m *catalog.Method, path string) (string, string) {
+	out, ok := catalog.FieldAt(catalog.DescribeMessage(m.Output()).Fields, chain.SplitPath(path))
+	if !ok || out.Repeated {
+		return "", ""
+	}
+	seen := map[string]bool{}
+	queue := []*chain.Step{step}
+	for len(queue) > 0 {
+		st := queue[0]
+		queue = queue[1:]
+		if st == nil || seen[st.ID] {
+			continue
+		}
+		seen[st.ID] = true
+		if sm, err := p.cat.Lookup(st.Call); err == nil {
+			if key, sent := namecase.LookupKey(st.Body, out.Name); sent {
+				if in := fieldByName(catalog.DescribeMessage(sm.Input()).Fields, out.Name); in != nil && in.Kind == out.Kind && !in.Repeated {
+					return st.ID, key
+				}
+			}
+		}
+		for _, id := range referencedSteps(st.Body) {
+			queue = append(queue, p.stepByID(id))
+		}
+	}
+	return "", ""
 }

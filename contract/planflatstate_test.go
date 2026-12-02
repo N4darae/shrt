@@ -196,3 +196,20 @@ func TestPlanAssertsTheOneStateAFlatStatusFactNames(t *testing.T) {
 	}
 	t.Fatalf("Cancel's terminal names BOOKING_STATUS_CANCELLED for status, so the plan asserts that value, not only that one came back: %+v", st.Expect)
 }
+
+func TestPlanAssertsATimestampAReadAnswersAsTheOneItsRecordWasSent(t *testing.T) {
+	path, ok := chain.EnvelopePath(), chain.EnvelopeOK()
+	contract.ApplyConventions(nil, "result.code", "SUCCESS")
+	t.Cleanup(func() { contract.ApplyConventions(nil, path, ok) })
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/GetSlot", libraryFrom(t, flatRestoreOverlay), catalogtest.Flat(), "slot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, _ := p.Chain.Step("get_slot")
+	for _, e := range st.Expect {
+		if e.Path == "slot.starts_at" && fmt.Sprint(e.Equals) == "${steps.open_slot.request.starts_at}" {
+			return
+		}
+	}
+	t.Fatalf("open_slot sent starts_at, so the slot read back answers that one: %+v", st.Expect)
+}
