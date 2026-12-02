@@ -863,7 +863,7 @@ func (p *Plan) effectPass(lib *Library, r *effectRules, apply bool) (map[string]
 			}
 			if out == outcomeSuccess && md.known[e] && p.isTargetStep(st.ID) {
 				md.movedBy(st, e)
-				md.pending, md.waiting = st, append(md.waiting, e)
+				md.wait(st, e)
 			}
 		}
 		if s := r.increase[rpc]; s != nil {
@@ -876,7 +876,7 @@ func (p *Plan) effectPass(lib *Library, r *effectRules, apply bool) (map[string]
 				}
 				if out == outcomeSuccess && md.known[e] && p.isTargetStep(st.ID) {
 					md.movedBy(st, e)
-					md.pending, md.waiting = st, []string{e}
+					md.wait(st, e)
 				}
 			}
 		}
@@ -1003,6 +1003,15 @@ func (md *effectModel) watch(st *chain.Step, o *modelOrder) {
 		if md.dirty[l.entity] && !containsString(md.waiting, l.entity) {
 			md.waiting = append(md.waiting, l.entity)
 		}
+	}
+}
+
+func (md *effectModel) wait(st *chain.Step, e string) {
+	if md.pending != st {
+		md.pending, md.waiting = st, nil
+	}
+	if !containsString(md.waiting, e) {
+		md.waiting = append(md.waiting, e)
 	}
 }
 
