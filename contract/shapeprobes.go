@@ -80,6 +80,11 @@ func (p *Plan) probeShapes(lib *Library, isTarget func(*chain.Step) bool) {
 			if fc := c.Fields[r]; fc != nil && fc.From != "" {
 				continue
 			}
+			if f, ok := catalog.FieldAt(catalog.DescribeMessage(m.Input()).Fields, chain.SplitPath(r)); ok && chain.IsNumericKind(f.Kind) && !f.Repeated {
+				if min, refusal, stated := statedMinimum(lib, st.Call, c, f.Name); stated && refusal != nil && min >= 1 {
+					continue
+				}
+			}
 			if !covered[namecase.Fold(stripIndexes(r))] {
 				required = append(required, r)
 			}

@@ -106,3 +106,22 @@ func TestPlanDoesNotAskToDeclareAMalformedRefusalForAWiredID(t *testing.T) {
 		}
 	}
 }
+
+func TestNoMissingFieldGapForANumberWhoseZeroIsAlreadyRefused(t *testing.T) {
+	overlay := strings.Replace(flatSlotsOverlay, `        exports:
+            slot_id: the slot opened`, `        failures:
+            - reason: BAD_CAPACITY
+              field: capacity
+              when: capacity is zero or negative
+        exports:
+            slot_id: the slot opened`, 1)
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/OpenSlot", libraryFrom(t, overlay), catalogtest.Flat(), "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range p.GapNotes() {
+		if strings.Contains(g, "required, but no invalid_argument failure") && strings.Contains(g, "capacity") {
+			t.Fatalf("a missing capacity is 0 on the wire, which BAD_CAPACITY's probe already sends: %s", g)
+		}
+	}
+}
