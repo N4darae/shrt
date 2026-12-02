@@ -214,3 +214,34 @@ func TestPlanAssertsTheValueAFactSaysItEquals(t *testing.T) {
 		}
 	}
 }
+
+func TestAStatedEqualTakesOnlyANumberTheEmptyStringOrACode(t *testing.T) {
+	path, ok := chain.EnvelopePath(), chain.EnvelopeOK()
+	contract.ApplyConventions(nil, "result.code", "SUCCESS")
+	t.Cleanup(func() { contract.ApplyConventions(nil, path, ok) })
+	for text, want := range map[string]string{
+		"equals the id of the visit recorded": "",
+		"equals what the request sent":        "",
+		"equals amount_cents":                 "",
+		"equals VISIT_DONE, set by the desk":  "VISIT_DONE",
+		"equals the empty string":             "<empty>",
+	} {
+		overlay := strings.Replace(flatStatesOverlay, "visit_id: the visit recorded", "visit_id: "+text, 1)
+		p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/Attend", libraryFrom(t, overlay), catalogtest.Flat(), "attend")
+		if err != nil {
+			t.Fatal(err)
+		}
+		st, _ := p.Chain.Step("attend")
+		got := ""
+		for _, e := range st.Expect {
+			if e.Path == "visit_id" && e.Equals != nil {
+				if got = fmt.Sprint(e.Equals); got == "" {
+					got = "<empty>"
+				}
+			}
+		}
+		if got != want {
+			t.Errorf("%q: want visit_id equals %q, got %q", text, want, got)
+		}
+	}
+}

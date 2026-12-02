@@ -161,7 +161,7 @@ func hasExpectation(list []chain.Expectation, path string) bool {
 
 var aboveZero = regexp.MustCompile(`(?i)\b(?:more|greater) than (?:0|zero)\b|\bpositive\b|\bnon-?zero\b|\babove (?:0|zero)\b`)
 
-var statedEqual = regexp.MustCompile(`(?i)^\s*equals\s+(the empty string|an empty string|""|''|-?\d+|[A-Z][A-Z0-9_]*)(?:\s*$|[\s,;.(])`)
+var statedEqual = regexp.MustCompile(`^\s*(?i:equals)\s+((?i:the empty string|an empty string)|""|''|-?\d+|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|[A-Z]{2,}[A-Z0-9]*)(?:\s*$|[\s,;.(])`)
 
 func statedValues(m *catalog.Method, c *RPCContract) []chain.Expectation {
 	out := []chain.Expectation{}
