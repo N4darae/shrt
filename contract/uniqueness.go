@@ -34,7 +34,7 @@ func uniquenessNoun(f Failure) (string, bool) {
 	if m := takenReason.FindStringSubmatch(reason); m != nil {
 		return m[1], true
 	}
-	if uniqueWhen.MatchString(f.When) {
+	if uniqueWhen.MatchString(f.When) || f.Unique != nil {
 		return "", true
 	}
 	return "", false

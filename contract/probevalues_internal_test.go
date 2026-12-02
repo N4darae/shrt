@@ -45,3 +45,14 @@ func TestAStepExpectingARefusalCodeInTheEnvelopeIsARefusal(t *testing.T) {
 		}
 	}
 }
+
+func TestAStatedUniqueMakesAFailureAUniquenessRefusalWhateverItsWording(t *testing.T) {
+	plain := Failure{Reason: "ALREADY_BOOKED", When: "the same patient books the same slot again"}
+	if _, ok := uniquenessNoun(plain); ok {
+		t.Fatal("nothing in this wording says uniqueness")
+	}
+	plain.Unique = &UniqueCompare{Case: UniqueCaseExact}
+	if _, ok := uniquenessNoun(plain); !ok {
+		t.Fatal("unique: states how the backend compares the values, so the failure is a uniqueness refusal")
+	}
+}

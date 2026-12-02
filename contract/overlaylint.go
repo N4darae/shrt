@@ -382,9 +382,6 @@ func lintFailure(domain, rpc, label string, f Failure) []Issue {
 		if f.Unique.Case != "" && f.Unique.Case != UniqueCaseIgnore && f.Unique.Case != UniqueCaseExact {
 			add(SeverityError, "%s unique.case is %q; it is %q (the backend compares the value ignoring letter case) or %q", label, f.Unique.Case, UniqueCaseIgnore, UniqueCaseExact)
 		}
-		if _, unique := uniquenessNoun(f); !unique {
-			add(SeverityWarn, "%s sets unique: but is not a uniqueness refusal (a reason ending Taken, Exists, Duplicate... or a when saying unique or duplicate), so contract plan never reads it", label)
-		}
 	}
 	if f.PendingDeploy != "" {
 		if f.Unreachable != "" {
