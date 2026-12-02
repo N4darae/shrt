@@ -185,3 +185,32 @@ func TestAnAliasPlannedBesideItsPlainRpcGetsNoProbesOfItsOwn(t *testing.T) {
 		t.Fatal("the alias step itself is planned")
 	}
 }
+
+func TestPlanAssertsTheValueAFactSaysItEquals(t *testing.T) {
+	chain.SetEnvelope("status.code", "SUCCESS")
+	defer chain.SetEnvelope("", "")
+	for _, c := range []struct {
+		text string
+		want any
+	}{
+		{"equals 5, the first add on a new product", "5"},
+		{"equals 5 when the product is new", nil},
+		{"the level after the add", nil},
+	} {
+		overlay := strings.Replace(factsOverlay, `qty_on_hand: the level after the add`, `qty_on_hand: `+c.text, 1)
+		p, err := contract.BuildPlan(shopAddStock, shopLibrary(t, overlay), catalogtest.Shop(), "p")
+		if err != nil {
+			t.Fatal(err)
+		}
+		st, _ := p.Chain.Step("add_stock")
+		var got any
+		for _, e := range st.Expect {
+			if e.Path == "qty_on_hand" && e.Equals != nil {
+				got = fmt.Sprint(e.Equals)
+			}
+		}
+		if fmt.Sprint(got) != fmt.Sprint(c.want) {
+			t.Fatalf("%q: want qty_on_hand equals %v, got %v: %+v", c.text, c.want, got, st.Expect)
+		}
+	}
+}

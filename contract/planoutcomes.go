@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -48,6 +49,11 @@ func (p *Plan) assertOutcomes(lib *Library) {
 				if !hasExpectOn(st, e.Path) {
 					extra = append(extra, e)
 				}
+			}
+		}
+		for _, e := range statedValues(m, c) {
+			if !hasExpectOn(st, e.Path) {
+				extra = append(slices.DeleteFunc(extra, func(x chain.Expectation) bool { return x.Path == e.Path }), e)
 			}
 		}
 		for _, e := range statedFloors(m, c) {
@@ -118,7 +124,7 @@ func (p *Plan) noteConditionalFacts(st *chain.Step, m *catalog.Method, c *RPCCon
 	for _, name := range DeclaredFacts(c) {
 		text := c.Exports[name] + " " + c.Terminal[name]
 		if f := fieldByName(catalog.DescribeMessage(m.Output()).Fields, name); f == nil || f.Repeated || f.Kind == "message" ||
-			!conditionalClause.MatchString(text) || hasExpectOn(st, f.Name) {
+			!conditionalClause.MatchString(text) || hasExpectOn(st, f.Name) || statedEqual.MatchString(strings.TrimSpace(text)) {
 			continue
 		}
 		unasserted = append(unasserted, fmt.Sprintf("%s (%s)", name, strings.TrimSpace(text)))
@@ -154,6 +160,34 @@ func hasExpectation(list []chain.Expectation, path string) bool {
 }
 
 var aboveZero = regexp.MustCompile(`(?i)\b(?:more|greater) than (?:0|zero)\b|\bpositive\b|\bnon-?zero\b|\babove (?:0|zero)\b`)
+
+var statedEqual = regexp.MustCompile(`(?i)^\s*equals\s+(the empty string|an empty string|""|''|-?\d+|[A-Z][A-Z0-9_]*)(?:\s*$|[\s,;.(])`)
+
+func statedValues(m *catalog.Method, c *RPCContract) []chain.Expectation {
+	out := []chain.Expectation{}
+	for _, name := range DeclaredFacts(c) {
+		f := fieldByName(catalog.DescribeMessage(m.Output()).Fields, name)
+		text := strings.TrimSpace(c.Exports[name] + " " + c.Terminal[name])
+		match := statedEqual.FindStringSubmatch(text)
+		if f == nil || f.Repeated || f.Kind == "message" || match == nil || regexp.MustCompile(`(?i)\b(?:if|when|whenever|unless)\b`).MatchString(text) {
+			continue
+		}
+		v := match[1]
+		switch {
+		case strings.Contains(strings.ToLower(v), "empty") || v == `""` || v == "''":
+			if f.Kind == "string" {
+				out = append(out, chain.Expectation{Path: f.Name, Equals: ""})
+			}
+		case chain.IsNumericKind(f.Kind):
+			if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+				out = append(out, chain.Expectation{Path: f.Name, Equals: n})
+			}
+		case f.Kind == "enum" && containsString(f.EnumValues, v), f.Kind == "string":
+			out = append(out, chain.Expectation{Path: f.Name, Equals: v})
+		}
+	}
+	return out
+}
 
 func statedFloors(m *catalog.Method, c *RPCContract) []chain.Expectation {
 	numbers := []string{}
