@@ -191,7 +191,7 @@ func pinRound(ctx context.Context, e *env, c *chain.Chain, ref string, round int
 	if *original == nil {
 		*original = failedSteps(rec)
 	} else if knock = slicesWithout(failedSteps(rec), *original); len(slicesWithout(failing, knock)) == 0 {
-		return "", "", fmt.Errorf("not pinned: %s passed before %s left %s and fail only since, so they depend on what it did: "+
+		return "", "", fmt.Errorf("not pinned: %s did not fail before %s left %s (they passed or were not evaluated) and fail only since, so they depend on what it did: "+
 			"they are knock-ons of that cut, not defects to keep red. Move them into its slice by hand, or restore %s from version control",
 			strings.Join(knock, ", "), strings.Join(*cut, ", "), c.Name, shownPath(c.SourcePath))
 	}

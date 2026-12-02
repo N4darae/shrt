@@ -238,7 +238,7 @@ func TestChainPinGivesSeparateDefectsTheirOwnSliceAndStopsAtAKnockOnOfItsCut(t *
 	writeFile(t, ".shrt/chains/probe-two.yaml", pinTwoDefectsChain)
 	var err error
 	out := captureStdout(t, func() { err = chainPin(context.Background(), []string{"probe-two"}) })
-	if err == nil || !strings.Contains(err.Error(), "confirm_big passed before add_stock_extra") {
+	if err == nil || !strings.Contains(err.Error(), "confirm_big did not fail before add_stock_extra") {
 		t.Fatalf("confirm_big needs the stock add_stock_extra added, so pin names it a knock-on of that cut: %v\n%s", err, out)
 	}
 	for _, target := range []string{"add_stock_extra", "cancel_confirmed"} {
@@ -966,7 +966,7 @@ func TestChainPinDoesNotKeepRedAStepThatFailsOnlyBecauseOfItsOwnCut(t *testing.T
 	writeFile(t, ".shrt/chains/probe-knock.yaml", pinKnockOnChain)
 	var err error
 	out := captureStdout(t, func() { err = chainPin(context.Background(), []string{"probe-knock"}) })
-	if err == nil || !strings.Contains(err.Error(), "add_stock_after passed before add_stock_bad left probe-knock") {
+	if err == nil || !strings.Contains(err.Error(), "add_stock_after did not fail before add_stock_bad left probe-knock") {
 		t.Fatalf("a step that passed before the cut is a knock-on of it, not a defect: %v\n%s", err, out)
 	}
 	if _, statErr := os.Stat(".shrt/chains/probe-knock-slice-add_stock_after.yaml"); statErr == nil {
