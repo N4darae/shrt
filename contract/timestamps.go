@@ -156,16 +156,40 @@ func (p *Plan) sentTimestamp(step *chain.Step, m *catalog.Method, path string) (
 			continue
 		}
 		seen[st.ID] = true
-		if sm, err := p.cat.Lookup(st.Call); err == nil {
-			if key, sent := namecase.LookupKey(st.Body, out.Name); sent {
-				if in := fieldByName(catalog.DescribeMessage(sm.Input()).Fields, out.Name); in != nil && in.Kind == out.Kind && !in.Repeated {
-					return st.ID, key
-				}
-			}
+		if key, sent := p.sendsField(st, out); sent {
+			return p.latestSender(st, step, out, key)
 		}
 		for _, id := range referencedSteps(st.Body) {
 			queue = append(queue, p.stepByID(id))
 		}
 	}
 	return "", ""
+}
+
+func (p *Plan) sendsField(st *chain.Step, out *catalog.Field) (string, bool) {
+	sm, err := p.cat.Lookup(st.Call)
+	if err != nil {
+		return "", false
+	}
+	key, sent := namecase.LookupKey(st.Body, out.Name)
+	in := fieldByName(catalog.DescribeMessage(sm.Input()).Fields, out.Name)
+	return key, sent && in != nil && in.Kind == out.Kind && !in.Repeated
+}
+
+func (p *Plan) latestSender(src, reader *chain.Step, out *catalog.Field, key string) (string, string) {
+	from, to := stepIndex(p.Chain.Steps, src.ID), stepIndex(p.Chain.Steps, reader.ID)
+	if to < 0 {
+		to = len(p.Chain.Steps)
+	}
+	id := src.ID
+	for i := from + 1; i >= 1 && i < to; i++ {
+		w := p.Chain.Steps[i]
+		if chain.IsReadOnlyCall(w.Call) || isRefusalStep(w) || !containsString(referencedSteps(w.Body), src.ID) {
+			continue
+		}
+		if k, sent := p.sendsField(w, out); sent {
+			id, key = w.ID, k
+		}
+	}
+	return id, key
 }

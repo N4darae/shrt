@@ -213,3 +213,38 @@ func TestPlanAssertsATimestampAReadAnswersAsTheOneItsRecordWasSent(t *testing.T)
 	}
 	t.Fatalf("open_slot sent starts_at, so the slot read back answers that one: %+v", st.Expect)
 }
+
+func TestATimestampMovedByALaterWriteIsAssertedAsThatWriteSentIt(t *testing.T) {
+	path, ok := chain.EnvelopePath(), chain.EnvelopeOK()
+	contract.ApplyConventions(nil, "result.code", "SUCCESS")
+	t.Cleanup(func() { contract.ApplyConventions(nil, path, ok) })
+	overlay := strings.Replace(flatRestoreOverlay, `    shrt.flat.v1.ScheduleService/GetSlot:
+        summary: reads one slot with the places it has left
+        required: [slot_id]`, `    shrt.flat.v1.ScheduleService/Reschedule:
+        summary: moves a slot to another time
+        required: [slot_id, starts_at]
+        fields:
+            slot_id:
+                from: shrt.flat.v1.ScheduleService/OpenSlot->slot_id
+            starts_at:
+                value: ${nowunix+259200}
+        status: draft
+    shrt.flat.v1.ScheduleService/GetSlot:
+        summary: reads one slot with the places it has left
+        required: [slot_id]
+        needs: [shrt.flat.v1.ScheduleService/Reschedule]`, 1)
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/GetSlot", libraryFrom(t, overlay), catalogtest.Flat(), "slot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, _ := p.Chain.Step("get_slot")
+	for _, e := range st.Expect {
+		if e.Path == "slot.starts_at" {
+			if fmt.Sprint(e.Equals) != "${steps.reschedule.request.starts_at}" {
+				t.Fatalf("reschedule moved the slot after open_slot made it, so the read answers reschedule's starts_at: %v", e.Equals)
+			}
+			return
+		}
+	}
+	t.Fatalf("slot.starts_at is asserted: %+v", st.Expect)
+}
