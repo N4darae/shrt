@@ -131,21 +131,24 @@ func mentionsField(text, name string) bool {
 }
 
 func statedMinimum(lib *Library, rpc string, c *RPCContract, name string) (int64, *Failure, bool) {
+	var best int64
+	var refusal *Failure
+	found := false
 	for _, f := range lib.AllFailures(rpc) {
 		if f.Field != name && !mentionsField(f.When, name) {
 			continue
 		}
-		if n, ok := parseMinimum(f.When); ok {
+		if n, ok := parseMinimum(f.When); ok && (!found || n > best) {
 			failure := f
-			return n, &failure, true
+			best, refusal, found = n, &failure, true
 		}
 	}
 	if fc := c.Fields[name]; fc != nil {
-		if n, ok := noteMinimum(fc.Note); ok {
-			return n, nil, true
+		if n, ok := noteMinimum(fc.Note); ok && (!found || n > best) {
+			best, refusal, found = n, nil, true
 		}
 	}
-	return 0, nil, false
+	return best, refusal, found
 }
 
 var (

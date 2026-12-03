@@ -125,3 +125,22 @@ func TestNoMissingFieldGapForANumberWhoseZeroIsAlreadyRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestTheMinimumProbeTakesTheStrictestStatedMinimum(t *testing.T) {
+	overlay := strings.Replace(flatSlotsOverlay, `                note: at least 1, at most 20`, `                note: at least 5, at most 20`, 1)
+	overlay = strings.Replace(overlay, `        exports:
+            slot_id: the slot opened`, `        failures:
+            - reason: BAD_CAPACITY
+              field: capacity
+              when: capacity is zero or negative
+        exports:
+            slot_id: the slot opened`, 1)
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/OpenSlot", libraryFrom(t, overlay), catalogtest.Flat(), "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, ok := p.Chain.Step("open_slot_capacity_min")
+	if !ok || fmt.Sprint(st.Body["capacity"]) != "5" {
+		t.Fatalf("the note says at least 5 and BAD_CAPACITY refuses only zero or below, so the accepted minimum is 5, not 1: %v", st)
+	}
+}
