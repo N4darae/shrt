@@ -6,7 +6,7 @@ import (
 )
 
 func TestEveryProbePassNamesTheLabFaultsOnlyItCatches(t *testing.T) {
-	faults := regexp.MustCompile(`^[FDBR][0-9]+( [FDBR][0-9]+)*$`)
+	faults := regexp.MustCompile(`^[FDBRM][0-9]+( [FDBRM][0-9]+)*$`)
 	seen := map[string]bool{}
 	for _, pass := range probePasses {
 		if !faults.MatchString(pass.caught) {

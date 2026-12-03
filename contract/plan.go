@@ -45,6 +45,7 @@ type Plan struct {
 
 	stateFixtures map[string]int
 	levelReads    map[string]bool
+	paged         map[string]string
 }
 
 type PlanOptions struct {
@@ -229,6 +230,7 @@ type probePass struct {
 
 var probePasses = []probePass{
 	{"list order", "", "F6 F14 F32 F41", "fixtures that sort apart under every key, their positions asserted", (*Plan).discriminateListOrder},
+	{"paging", "", "M1 M2", "the ordered list a page short, then the page its token points to", (*Plan).probePaging},
 	{"unique", "", "F4 F18 F57", "the taken value again, with the other fields changed, in another case", (*Plan).probeUniqueness},
 	{"filter", "", "F26 F43 D3", "fixtures outside the filter, one list per state, one list unfiltered", (*Plan).probeListFilters},
 	{"shortage", "shortage", "F19 D1", "one past the stock on the first and on the last item; nothing moves", (*Plan).probeInsufficiency},

@@ -148,8 +148,10 @@ not delete a probe that fails, pin a real defect with `kept_red`, §9):
   server-generated id is not controlled), positions by id when the contract states the order,
   otherwise membership (`includes:`) and a count; a fixture outside the filter's scope (another
   parent, a prefix not at the start), one list per reachable state for an enum filter, and a list
-  of 12 fixtures (one past a stated "at most N") so a cap shows; a list the run does not scope is
-  declared `volatile`;
+  of 12 fixtures (one past a stated "at most N") so a cap shows; a list that takes a page size and
+  a page token and answers a next-page token, walked one page short of its ordered fixtures and
+  then through the token, each fixture on exactly one page (no token on the last page when its
+  export says it is `set when more remain`); a list the run does not scope is declared `volatile`;
 - for a uniqueness failure: the same value again, the same value with every other field changed,
   and a case or whitespace variant when the contract says the comparison ignores case or trims
   (`unique: {case: ignore, trim: true}` states it as data);

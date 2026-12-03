@@ -125,7 +125,7 @@ func (p *Plan) noteConditionalFacts(st *chain.Step, m *catalog.Method, c *RPCCon
 	for _, name := range DeclaredFacts(c) {
 		text := c.Exports[name] + " " + c.Terminal[name]
 		if f := fieldByName(catalog.DescribeMessage(m.Output()).Fields, name); f == nil || f.Repeated || f.Kind == "message" ||
-			!conditionalClause.MatchString(text) || hasExpectOn(st, f.Name) || statedEqual.MatchString(strings.TrimSpace(text)) {
+			!conditionalClause.MatchString(text) || hasExpectOn(st, f.Name) || statedEqual.MatchString(strings.TrimSpace(text)) || p.paged[st.ID] == f.Name {
 			continue
 		}
 		unasserted = append(unasserted, fmt.Sprintf("%s (%s)", name, strings.TrimSpace(text)))
