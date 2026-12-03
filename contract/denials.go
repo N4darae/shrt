@@ -120,6 +120,10 @@ func (p *Plan) probeDenials(lib *Library, isTarget func(*chain.Step) bool) {
 			if probe, why := p.anotherOwnerProbe(lib, st, m, prof); probe != nil {
 				group = append(group, probe)
 				said = append(said, why)
+				if own, why := p.ownRecordProbe(lib, st, m, prof); len(own) > 0 {
+					group = append(group, own...)
+					said = append(said, why)
+				}
 			}
 		}
 		if rpc := canonicalCall(p.cat, st.Call); !tokenDone[rpc] {

@@ -55,6 +55,7 @@ type PlanOptions struct {
 	LoginBodies map[string]map[string]any
 
 	ProfileBodies map[string]map[string]any
+	ProfileLogins map[string]ProfileLogin
 	Redact        []string
 	SkipAuth      func(call string) bool
 }

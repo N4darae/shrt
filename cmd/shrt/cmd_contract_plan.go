@@ -325,6 +325,12 @@ func planOptions(e *env) contract.PlanOptions {
 			opts.ProfileBodies = map[string]map[string]any{}
 		}
 		opts.ProfileBodies[name] = a.Body
+		if r := e.cfg.AuthProfiles()[name]; r != nil && r.Call != "" && r.TokenPath != "" {
+			if opts.ProfileLogins == nil {
+				opts.ProfileLogins = map[string]contract.ProfileLogin{}
+			}
+			opts.ProfileLogins[name] = contract.ProfileLogin{Call: r.Call, TokenPath: r.TokenPath}
+		}
 	}
 	return opts
 }

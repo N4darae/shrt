@@ -125,3 +125,49 @@ func TestPlanRefusesAnotherOwnersItemInABatchOnTheItemsOwnResult(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanReadsAnOwnedRecordAsItsOwnOwnerBesideAnotherOwner(t *testing.T) {
+	path, ok := chain.EnvelopePath(), chain.EnvelopeOK()
+	contract.ApplyConventions(nil, "result.code", "SUCCESS")
+	t.Cleanup(func() { contract.ApplyConventions(nil, path, ok) })
+	overlay := strings.Replace(flatStatesOverlay, `        summary: reads one booking with its status
+        required: [booking_id]`, `        summary: reads one booking with its status; a doctor only bookings of their own slots
+        requires_role: [staff, doctor]
+        required: [booking_id]
+        failures:
+            - reason: PERMISSION_DENIED
+              when: a doctor reads another doctor's booking`, 1)
+	login := map[string]contract.ProfileLogin{"doctor": {Call: "shrt.flat.v1.ScheduleService/DoctorLogin", TokenPath: "access_token"}}
+	bodies := map[string]map[string]any{"doctor": {"full_name": "${env.DOCTOR}"}}
+	plan := func(opts contract.PlanOptions) *contract.Plan {
+		p, err := contract.BuildPlanWith([]string{"shrt.flat.v1.ScheduleService/GetBooking"}, libraryFrom(t, overlay), catalogtest.Flat(), "get", opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	p := plan(contract.PlanOptions{Auth: true, Profiles: []string{"doctor"}, ProfileBodies: bodies, ProfileLogins: login})
+	in, found := p.Chain.Step("doctor_login_as_owner")
+	if !found {
+		t.Fatalf("the doctor the plan made logs in with what it was made with:\n%s", strings.Join(p.Notes, "\n"))
+	}
+	if name, _ := in.Body["full_name"].(string); !in.SkipAuth || !strings.HasPrefix(name, "${steps.create_doctor") || !strings.HasSuffix(name, ".request.full_name}") {
+		t.Fatalf("the login sends the full_name create_doctor sent, with no token: skip_auth %v, %v", in.SkipAuth, in.Body)
+	}
+	own, found := p.Chain.Step("get_booking_as_own_doctor")
+	if !found {
+		t.Fatalf("the booking is read as its own doctor too:\n%s", strings.Join(p.Notes, "\n"))
+	}
+	code := ""
+	for _, e := range own.Expect {
+		if e.Path == "result.code" {
+			code = fmt.Sprint(e.Equals)
+		}
+	}
+	if own.AuthToken != "${doctor_login_as_owner.access_token}" || own.Auth != "" || code != "SUCCESS" {
+		t.Fatalf("%s sends the owner's token and expects success: token %q, auth %q, %+v", own.ID, own.AuthToken, own.Auth, own.Expect)
+	}
+	if _, found := plan(contract.PlanOptions{Auth: true, Profiles: []string{"doctor"}, ProfileBodies: bodies}).Chain.Step("get_booking_as_own_doctor"); found {
+		t.Fatal("with no login call known for the profile, nothing logs in as the owner")
+	}
+}
