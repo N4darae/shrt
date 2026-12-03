@@ -46,6 +46,7 @@ type Plan struct {
 	stateFixtures map[string]int
 	levelReads    map[string]bool
 	paged         map[string]string
+	ownReads      map[string]string
 }
 
 type PlanOptions struct {
@@ -210,6 +211,7 @@ func BuildPlanWith(targets []string, lib *Library, cat *catalog.Catalog, name st
 	p.noteIsolation()
 	p.noteStreamingTargets()
 	p.maskUnscopedLists()
+	p.trimOwnReads()
 	if err := c.Normalize(); err != nil {
 		return nil, err
 	}

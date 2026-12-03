@@ -134,6 +134,8 @@ func TestPlanReadsAnOwnedRecordAsItsOwnOwnerBesideAnotherOwner(t *testing.T) {
         required: [booking_id]`, `        summary: reads one booking with its status; a doctor only bookings of their own slots
         requires_role: [staff, doctor]
         required: [booking_id]
+        exports:
+            booking: the booking with its status
         failures:
             - reason: PERMISSION_DENIED
               when: a doctor reads another doctor's booking`, 1)
@@ -164,10 +166,22 @@ func TestPlanReadsAnOwnedRecordAsItsOwnOwnerBesideAnotherOwner(t *testing.T) {
 			code = fmt.Sprint(e.Equals)
 		}
 	}
+	for _, e := range own.Expect {
+		if text, ok := e.Equals.(string); ok && strings.HasPrefix(text, "${") && !strings.Contains(fmt.Sprint(own.Body), strings.SplitN(text, ".", 2)[0]) {
+			t.Fatalf("%s asserts %s, which is not about the record it reads (%v)", own.ID, text, own.Body)
+		}
+	}
 	if own.AuthToken != "${doctor_login_as_owner.access_token}" || own.Auth != "" || code != "SUCCESS" {
 		t.Fatalf("%s sends the owner's token and expects success: token %q, auth %q, %+v", own.ID, own.AuthToken, own.Auth, own.Expect)
 	}
 	if _, found := plan(contract.PlanOptions{Auth: true, Profiles: []string{"doctor"}, ProfileBodies: bodies}).Chain.Step("get_booking_as_own_doctor"); found {
 		t.Fatal("with no login call known for the profile, nothing logs in as the owner")
+	}
+	overlay = strings.Replace(overlay, "        exports:\n            booking: the booking with its status\n", "", 1)
+	bare := plan(contract.PlanOptions{Auth: true, Profiles: []string{"doctor"}, ProfileBodies: bodies, ProfileLogins: login})
+	for _, id := range []string{"get_booking_as_own_doctor", "doctor_login_as_owner"} {
+		if _, found := bare.Chain.Step(id); found {
+			t.Fatalf("with nothing declared but the verdict, %s would check only that, so it is not planned", id)
+		}
 	}
 }
