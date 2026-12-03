@@ -37,32 +37,33 @@ func (p *Plan) assertOutcomes(lib *Library) {
 			continue
 		}
 		c, own := withAliasFacts(c, aliasOf[st.ID])
-		if !own && !AssertsOnlyVerdict(st) || len(DeclaredFacts(c)) == 0 {
+		inferred := own || AssertsOnlyVerdict(st)
+		if !inferred && !p.isTargetStep(st.ID) || len(DeclaredFacts(c)) == 0 {
 			continue
 		}
 		extra := []chain.Expectation{}
 		if AssertsOnlyVerdict(st) {
 			extra = p.outcomeExpectations(st, m, c)
 		}
-		if len(extra) == 0 {
+		if len(extra) == 0 && inferred {
 			for _, e := range p.exportedFieldExpectations(st, m, c) {
 				if !hasExpectOn(st, e.Path) {
 					extra = append(extra, e)
 				}
 			}
 		}
-		for _, e := range statedValues(m, c) {
+		for _, e := range append(statedValues(m, c), p.statedRefs(st, m, c)...) {
 			if p.isTargetStep(st.ID) && !hasExpectOn(st, e.Path) {
 				extra = append(slices.DeleteFunc(extra, func(x chain.Expectation) bool { return x.Path == e.Path }), e)
 			}
 		}
 		for _, e := range statedFloors(m, c) {
-			if !hasExpectOn(st, e.Path) {
+			if inferred && !hasExpectOn(st, e.Path) {
 				extra = append(extra, e)
 			}
 		}
 		for _, e := range aliasIDs(m, c.Aliases[aliasOf[st.ID]]) {
-			if !hasExpectOn(st, e.Path) && !hasExpectation(extra, e.Path) {
+			if inferred && !hasExpectOn(st, e.Path) && !hasExpectation(extra, e.Path) {
 				extra = append(extra, e)
 			}
 		}
@@ -165,6 +166,82 @@ var (
 )
 
 var statedEqual = regexp.MustCompile(`^\s*(?i:equals)\s+((?i:the empty string|an empty string)|""|''|-?\d+|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|[A-Z]{2,}[A-Z0-9]*)(?:\s*$|[\s,;.(])`)
+
+var statedOwn = regexp.MustCompile(`(?i)^\s*equals\s+the\s+([a-z][a-z ]*?)'s\s+([a-z][a-z0-9_]*)\b`)
+
+func (p *Plan) statedRefs(st *chain.Step, m *catalog.Method, c *RPCContract) []chain.Expectation {
+	out := []chain.Expectation{}
+	for _, name := range DeclaredFacts(c) {
+		f := fieldByName(catalog.DescribeMessage(m.Output()).Fields, name)
+		match := statedOwn.FindStringSubmatch(strings.TrimSpace(c.Exports[name] + " " + c.Terminal[name]))
+		if f == nil || f.Repeated || f.Kind == "message" || match == nil {
+			continue
+		}
+		if src, path := p.answeredBefore(st, namecase.Words(match[1]), match[2], f.Kind); src != "" {
+			out = append(out, chain.Expectation{Path: f.Name, Equals: "${" + src + "." + path + "}"})
+		}
+	}
+	return out
+}
+
+func (p *Plan) answeredBefore(st *chain.Step, noun []string, field, kind string) (string, string) {
+	seen := map[string]bool{st.ID: true}
+	queue := linkedSteps(st.Body)
+	first, firstPath := "", ""
+	for len(queue) > 0 {
+		id := queue[0]
+		queue = queue[1:]
+		src := p.stepByID(id)
+		if seen[id] || src == nil {
+			continue
+		}
+		seen[id] = true
+		queue = append(queue, linkedSteps(src.Body)...)
+		sm, err := p.cat.Lookup(src.Call)
+		if err != nil {
+			continue
+		}
+		path := ""
+		for _, out := range catalog.DescribeMessage(sm.Output()).Fields {
+			switch {
+			case out.Name == field && !out.Repeated && out.Kind == kind:
+				path = out.Name
+			case out.Kind == "message" && !out.Repeated && path == "":
+				if sf := fieldByName(out.Fields, field); sf != nil && !sf.Repeated && sf.Kind == kind {
+					path = out.Name + "." + sf.Name
+				}
+			}
+		}
+		if path == "" {
+			continue
+		}
+		words := namecase.Words(sm.Name)
+		if len(noun) > 0 && slices.Contains(words, noun[len(noun)-1]) {
+			return id, path
+		}
+		if first == "" {
+			first, firstPath = id, path
+		}
+	}
+	return first, firstPath
+}
+
+var linkedRef = regexp.MustCompile(`\$\{(?:steps\.)?([A-Za-z_][A-Za-z0-9_]*)\.`)
+
+func linkedSteps(v any) []string {
+	raw, _ := json.Marshal(v)
+	out := []string{}
+	for _, m := range linkedRef.FindAllStringSubmatch(string(raw), -1) {
+		switch m[1] {
+		case "vars", "env", "exports", "steps":
+			continue
+		}
+		if !containsString(out, m[1]) {
+			out = append(out, m[1])
+		}
+	}
+	return out
+}
 
 func statedValues(m *catalog.Method, c *RPCContract) []chain.Expectation {
 	out := []chain.Expectation{}

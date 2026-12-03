@@ -276,3 +276,21 @@ func TestAStatusFactThatNegatesOrHedgesAStateAssertsNone(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanAssertsAFactStatedEqualToAnEarlierRecordsField(t *testing.T) {
+	path, ok := chain.EnvelopePath(), chain.EnvelopeOK()
+	contract.ApplyConventions(nil, "result.code", "SUCCESS")
+	t.Cleanup(func() { contract.ApplyConventions(nil, path, ok) })
+	overlay := strings.Replace(flatStatesOverlay, "visit_id: the visit recorded", "visit_id: equals the booking's booking_id", 1)
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/Attend", libraryFrom(t, overlay), catalogtest.Flat(), "attend")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, _ := p.Chain.Step("attend")
+	for _, e := range st.Expect {
+		if e.Path == "visit_id" && fmt.Sprint(e.Equals) == "${book.booking_id}" {
+			return
+		}
+	}
+	t.Fatalf("attend reads book, which answers booking_id, so visit_id is asserted equal to it: %+v", st.Expect)
+}
