@@ -137,7 +137,7 @@ func StampSource(s *Step, path string, earlier map[string]*catalog.Method) strin
 	return ""
 }
 
-func timestampHint(s *Step, path string, earlier map[string]*catalog.Method) string {
+func timestampHint(c *Chain, s *Step, path string, earlier map[string]*catalog.Method) string {
 	last := path
 	if i := strings.LastIndex(path, "."); i >= 0 {
 		last = path[i+1:]
@@ -149,8 +149,42 @@ func timestampHint(s *Step, path string, earlier map[string]*catalog.Method) str
 		if src := StampSource(s, path, earlier); src != "" {
 			return fmt.Sprintf("equals: ${%s.%s}", src, path)
 		}
+	default:
+		if src, key := sentBefore(c, s, last); src != "" {
+			return fmt.Sprintf("equals: ${steps.%s.request.%s}, what it was sent as", src, key)
+		}
 	}
 	return `within: {of: "${nowunix}", by: 300}`
+}
+
+func sentBefore(c *Chain, s *Step, field string) (string, string) {
+	byID := map[string]*Step{}
+	for _, st := range c.Steps {
+		if st != nil {
+			byID[st.ID] = st
+		}
+	}
+	seen := map[string]bool{}
+	queue := []*Step{s}
+	for len(queue) > 0 {
+		st := queue[0]
+		queue = queue[1:]
+		if st == nil || seen[st.ID] {
+			continue
+		}
+		seen[st.ID] = true
+		if key, ok := namecase.LookupKey(st.Body, field); ok {
+			return st.ID, key
+		}
+		for _, ref := range st.References() {
+			src, rest, _ := strings.Cut(strings.TrimSpace(ref), ".")
+			if src == "steps" {
+				src, _, _ = strings.Cut(rest, ".")
+			}
+			queue = append(queue, byID[src])
+		}
+	}
+	return "", ""
 }
 
 const unassertedTimestampWhy = "verify masks timestamps, so only an expectation catches one in the wrong unit or offset (PLAYBOOK.md §4)"
@@ -167,7 +201,7 @@ func lintUnassertedTimestamps(c *Chain, methods map[string]*catalog.Method) []Is
 				if assertsPath(s, path) || assertsAbsent(s, path) {
 					continue
 				}
-				fix := timestampHint(s, path, earlier)
+				fix := timestampHint(c, s, path, earlier)
 				key := path + "\x00" + fix
 				if strings.HasPrefix(fix, "equals: ${") {
 					key = path + "\x00read-back"

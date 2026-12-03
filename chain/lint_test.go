@@ -975,3 +975,34 @@ func TestHeaderRefErrorsLintInHeaderNameOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestATimestampAChainSentIsHintedAsTheSentValue(t *testing.T) {
+	envPath, ok := chain.EnvelopePath(), chain.EnvelopeOK()
+	chain.ApplyConventions(nil, "result.code", "SUCCESS")
+	t.Cleanup(func() { chain.ApplyConventions(nil, envPath, ok) })
+	c := yamlChain(t, `apiVersion: shrt/v1
+name: slot
+steps:
+    - id: open_slot
+      call: shrt.flat.v1.ScheduleService/OpenSlot
+      body: {doctor_id: d1, starts_at: "${nowunix+172800}", capacity: 3}
+      expect:
+        - {path: result.code, equals: SUCCESS}
+        - {path: slot_id, not_empty: true}
+    - id: get_slot
+      call: shrt.flat.v1.ScheduleService/GetSlot
+      body: {slot_id: "${open_slot.slot_id}"}
+      expect:
+        - {path: result.code, equals: SUCCESS}
+        - {path: slot.remaining_capacity, equals: 3}
+`)
+	for _, i := range chain.LintWith(c, catalogtest.Flat(), chain.LintOptions{Hints: true}) {
+		if i.Kind == chain.KindUnassertedTimestamp && i.Step == "get_slot" {
+			if !strings.Contains(i.Message, "expect equals: ${steps.open_slot.request.starts_at}") {
+				t.Fatalf("open_slot sent starts_at two days ahead, so the hint is to assert the read answers it, not a window around now: %s", i.Message)
+			}
+			return
+		}
+	}
+	t.Fatal("slot.starts_at of get_slot is unasserted")
+}
