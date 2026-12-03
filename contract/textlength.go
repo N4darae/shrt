@@ -220,6 +220,19 @@ func (p *Plan) textProbe(lib *Library, st *chain.Step, m *catalog.Method, carrie
 	return out
 }
 
+func shapeSendsTooLong(st *chain.Step, m *catalog.Method, f Failure, name string) bool {
+	if !malformedFailure(f) {
+		return false
+	}
+	cases, _ := shapeCases(st.Body, catalog.DescribeMessage(m.Input()).Fields, f)
+	for _, sc := range cases {
+		if sc.kind == "too_long" && namecase.Fold(stripIndexes(sc.field)) == namecase.Fold(name) {
+			return true
+		}
+	}
+	return false
+}
+
 func (p *Plan) addTextProbes(lib *Library, st *chain.Step, m *catalog.Method, carrier string, fields []textField, unique map[string]bool) {
 	long, multi := map[string]string{}, map[string]string{}
 	capped := []string{}
@@ -261,6 +274,10 @@ func (p *Plan) addTextProbes(lib *Library, st *chain.Step, m *catalog.Method, ca
 		over, _ := exactText(tf.max+1, unique[tf.name])
 		steps := p.textProbe(lib, st, m, carrier, tf.name+"_at_max", fmt.Sprintf("exactly %d characters, its stated maximum,", tf.max), map[string]string{tf.key: at})
 		p.Chain.Steps = append(p.Chain.Steps, steps...)
+		if tf.fail != nil && shapeSendsTooLong(st, m, *tf.fail, tf.name) {
+			said = append(said, fmt.Sprintf("%s (%s at its maximum, %d; the malformed-request probe sends %d)", steps[0].ID, tf.name, tf.max, tf.max+1))
+			continue
+		}
 		refused := p.probeCopy(lib, st, tf.name+"_over_max")
 		renameStepRefs(refused, st.ID, refused.ID)
 		refused.Body[tf.key] = over

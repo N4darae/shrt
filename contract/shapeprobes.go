@@ -23,6 +23,10 @@ var (
 	countAbove     = regexp.MustCompile(`(?i)\b(?:more|greater|longer)\s+than\s+(\d+)|\b(?:exceeds?|over|above)\s+(\d+)`)
 	countBelow     = regexp.MustCompile(`(?i)\b(?:fewer|less|shorter)\s+than\s+(\d+)|\b(?:under|below)\s+(\d+)`)
 	countUnit      = regexp.MustCompile(`(?i)^\s*(?:ids|items|entries|elements|values|records|lines|of them)\b`)
+	textUnit       = regexp.MustCompile(`(?i)^\s*(?:characters?|chars?|letters?|digits?|bytes|runes|code points|symbols)\b`)
+	lengthVerb     = regexp.MustCompile(`(?i)^(?:longer|shorter)\b`)
+	digitUnit      = regexp.MustCompile(`(?i)\bdigits?\b`)
+	lengthRange    = regexp.MustCompile(`(?i)\b(?:not|outside(?:\s+of)?|other\s+than)\s+(?:between\s+)?(\d+)\s*(?:to|-|–|and)\s*(\d+)\b`)
 )
 
 func malformedFailure(f Failure) bool {
@@ -109,14 +113,14 @@ func (p *Plan) probeShapes(lib *Library, isTarget func(*chain.Step) bool) {
 	}
 }
 
-const shapeWording = "empty, missing, blank, whitespace, zero, negative, an at sign, more or fewer than N items"
+const shapeWording = "empty, missing, blank, whitespace, zero, negative, an at sign, more or fewer than N items, shorter or longer than N characters"
 
 func shapeCases(body map[string]any, fields []*catalog.Field, f Failure) ([]shapeCase, []string) {
 	out := []shapeCase{}
 	unread := []string{}
 	seen := map[string]bool{}
 	carry := f.Field
-	for _, clause := range clauseSplit.Split(f.When, -1) {
+	for _, clause := range expandRanges(clauseSplit.Split(f.When, -1)) {
 		clause = strings.TrimSpace(clause)
 		if clause == "" {
 			continue
@@ -206,13 +210,16 @@ func shapeValue(clause string, fd *catalog.Field, cur any) (string, any, bool) {
 	switch {
 	case fd.Repeated:
 		list, _ := cur.([]any)
-		if n, ok := statedCount(countAbove, clause, fd); ok {
+		unit := func(_, rest string) bool {
+			return !chain.IsNumericKind(fd.Kind) || countUnit.MatchString(rest) || fieldWord(fd.Name).MatchString(strings.Fields(rest + " -")[0])
+		}
+		if n, ok := statedCount(countAbove, clause, unit); ok {
 			if len(list) == 0 {
 				return "", nil, false
 			}
 			return "too_many", repeatList(list, n+1), true
 		}
-		if n, ok := statedCount(countBelow, clause, fd); ok {
+		if n, ok := statedCount(countBelow, clause, unit); ok {
 			switch {
 			case n <= 1:
 				return "empty", []any{}, true
@@ -226,6 +233,16 @@ func shapeValue(clause string, fd *catalog.Field, cur any) (string, any, bool) {
 		}
 	case fd.Kind == "string":
 		text, _ := cur.(string)
+		unit := func(said, rest string) bool { return textUnit.MatchString(rest) || lengthVerb.MatchString(said) }
+		if n, ok := statedCount(countAbove, clause, unit); ok {
+			return "too_long", lengthText(text, n+1, digitUnit.MatchString(clause)), true
+		}
+		if n, ok := statedCount(countBelow, clause, unit); ok {
+			if n <= 1 {
+				return "empty", "", true
+			}
+			return "too_short", lengthText(text, n-1, digitUnit.MatchString(clause)), true
+		}
 		switch {
 		case shapeAt.MatchString(clause) && strings.Contains(text, "@"):
 			return "no_at", strings.ReplaceAll(text, "@", "."), true
@@ -247,7 +264,7 @@ func shapeValue(clause string, fd *catalog.Field, cur any) (string, any, bool) {
 	return "", nil, false
 }
 
-func statedCount(re *regexp.Regexp, clause string, fd *catalog.Field) (int, bool) {
+func statedCount(re *regexp.Regexp, clause string, unit func(said, rest string) bool) (int, bool) {
 	for _, at := range re.FindAllStringSubmatchIndex(clause, -1) {
 		for i := 2; i < len(at); i += 2 {
 			if at[i] < 0 {
@@ -257,14 +274,40 @@ func statedCount(re *regexp.Regexp, clause string, fd *catalog.Field) (int, bool
 			if err != nil {
 				break
 			}
-			rest := clause[at[1]:]
-			if chain.IsNumericKind(fd.Kind) && !countUnit.MatchString(rest) && !fieldWord(fd.Name).MatchString(strings.Fields(rest + " -")[0]) {
+			if !unit(clause[at[0]:at[1]], clause[at[1]:]) {
 				break
 			}
 			return n, true
 		}
 	}
 	return 0, false
+}
+
+func expandRanges(clauses []string) []string {
+	out := []string{}
+	for _, clause := range clauses {
+		at := lengthRange.FindStringSubmatchIndex(clause)
+		if at == nil {
+			out = append(out, clause)
+			continue
+		}
+		head, rest := clause[:at[0]], clause[at[1]:]
+		out = append(out, head+"fewer than "+clause[at[2]:at[3]]+rest, head+"more than "+clause[at[4]:at[5]]+rest)
+	}
+	return out
+}
+
+func lengthText(text string, n int, digits bool) string {
+	base := text
+	if strings.Contains(base, "${") || digits && strings.Trim(base, "0123456789") != "" {
+		base = ""
+	}
+	if base == "" && digits {
+		base = "1234567890"
+	} else if base == "" {
+		base = padding(n)
+	}
+	return strings.Repeat(base, n/len(base)+1)[:n]
 }
 
 func repeatList(list []any, n int) []any {
@@ -305,6 +348,9 @@ func (p *Plan) addShape(lib *Library, st *chain.Step, probe *chain.Step) {
 
 func shapeWords(sc shapeCase) string {
 	switch sc.kind {
+	case "too_long", "too_short":
+		text, _ := sc.value.(string)
+		return fmt.Sprintf("%d characters long", len(text))
 	case "too_many", "too_few":
 		list, _ := sc.value.([]any)
 		return fmt.Sprintf("holding %d %s", len(list), pluralVerb(len(list), "item", "items"))

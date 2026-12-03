@@ -93,7 +93,7 @@ func TestPlanProbesAStatedMaximumLengthAtAndOverIt(t *testing.T) {
 		t.Fatalf("the name at its maximum is 40 characters, got %d:\n%s", n, raw)
 	}
 	wantExpect(t, at, "customer.name", "${steps.create_customer_name_at_max.request.name}")
-	over := planStep(t, p, "create_customer_name_over_max")
+	over := planStep(t, p, "create_customer_name_too_long")
 	if n := literalLength(bodyAt(t, over, "name")); n != 41 {
 		t.Fatalf("the name over its maximum is 41 characters, got %d:\n%s", n, raw)
 	}

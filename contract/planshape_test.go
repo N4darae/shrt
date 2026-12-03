@@ -146,3 +146,31 @@ func TestPlanSendsAListShorterThanTheContractAllows(t *testing.T) {
 		t.Fatalf("fewer than 3 lines is refused, so the probe sends 2, got %d", n)
 	}
 }
+
+func TestPlanSendsTextShorterAndLongerThanTheContractAllows(t *testing.T) {
+	for _, when := range []string{"sku is shorter than 4 digits or longer than 6 digits", "sku is not 4 to 6 digits"} {
+		p, notes := shopDemoPlanReworded(t, "catalog.yaml", "when: sku is empty or only whitespace\n", "when: "+when+"\n", "CreateProduct")
+		short := planStep(t, p, "create_product_sku_too_short")
+		long := planStep(t, p, "create_product_sku_too_long")
+		wantTransportRefusal(t, short)
+		wantTransportRefusal(t, long)
+		for st, want := range map[*chain.Step]int{short: 3, long: 7} {
+			got := bodyAt(t, st, "sku")
+			if len(got) != want || strings.Trim(got, "0123456789") != "" {
+				t.Fatalf("%q: %s sends %d digits, got %q", when, st.ID, want, got)
+			}
+		}
+		if strings.Contains(notes, "names no field and value") {
+			t.Fatalf("%q: the lengths are cases the plan builds:\n%s", when, notes)
+		}
+	}
+}
+
+func TestPlanReadsNoLengthIntoANumberAboveALimit(t *testing.T) {
+	p, _ := shopDemoPlanReworded(t, "catalog.yaml", "when: sku is empty or only whitespace\n", "when: sku is empty or the price is more than 100\n", "CreateProduct")
+	for _, st := range p.Chain.Steps {
+		if strings.HasSuffix(st.ID, "_too_long") || strings.HasSuffix(st.ID, "_too_many") {
+			t.Fatalf("more than 100 names no length, got %s", st.ID)
+		}
+	}
+}
