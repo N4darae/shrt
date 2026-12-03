@@ -116,3 +116,36 @@ func TestAnEffectMayMoveALevelByAWholeNumber(t *testing.T) {
 	}
 	t.Fatalf("held starts at 0 and book adds 1: %+v", after.Expect)
 }
+
+func TestALevelMayStartAtANumberItsCreateSent(t *testing.T) {
+	path, ok := chain.EnvelopePath(), chain.EnvelopeOK()
+	contract.ApplyConventions(nil, "result.code", "SUCCESS")
+	t.Cleanup(func() { contract.ApplyConventions(nil, path, ok) })
+	overlay := strings.Replace(flatRestoreOverlay, `        exports:
+            slot_id: the slot opened`, `        effects:
+            remaining_capacity: {starts: capacity}
+        exports:
+            slot_id: the slot opened`, 1)
+	overlay = strings.Replace(overlay, `        exports:
+            booking_id: the booking made`, `        effects:
+            remaining_capacity: {decrease: 1}
+        exports:
+            booking_id: the booking made`, 1)
+	lib := libraryFrom(t, overlay)
+	for _, is := range contract.LintAll(lib, catalogtest.Flat(), nil) {
+		if strings.Contains(is.Field, "effects") {
+			t.Fatalf("a slot starts with its capacity left, and GetSlot answers it: %+v", is)
+		}
+	}
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/Book", lib, catalogtest.Flat(), "book")
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, _ := p.Chain.Step("get_slot_after_book")
+	for _, e := range after.Expect {
+		if e.Path == "slot.remaining_capacity" && fmt.Sprint(e.Equals) == "2" {
+			return
+		}
+	}
+	t.Fatalf("open_slot sent capacity 3 and book takes 1, so 2 are left: %+v\n%s", after, strings.Join(p.Notes, "\n"))
+}

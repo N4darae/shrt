@@ -28,12 +28,13 @@ type Effect struct {
 	Sum      string `yaml:"sum,omitempty" json:"sum,omitempty"`
 	Times    string `yaml:"times,omitempty" json:"times,omitempty"`
 	On       string `yaml:"on,omitempty" json:"on,omitempty"`
+	Starts   string `yaml:"starts,omitempty" json:"starts,omitempty"`
 	Is       string `yaml:"-" json:"is,omitempty"`
 }
 
 var (
 	effectWords = []string{EffectNone, EffectZero, EffectPerItem}
-	effectKeys  = []string{"increase", "decrease", "of", "restore", "sum", "times", "on"}
+	effectKeys  = []string{"increase", "decrease", "of", "restore", "sum", "times", "on", "starts"}
 )
 
 const effectShape = "none, zero, per_item, or a map such as {increase: <request field>}"
@@ -98,17 +99,19 @@ func (e *Effect) decode(n *yaml.Node) error {
 			e.Times = v
 		case "on":
 			e.On = v
+		case "starts":
+			e.Starts = v
 		}
 	}
 	stated := 0
-	for _, v := range []string{e.Increase, e.Decrease, e.Restore, e.Sum} {
+	for _, v := range []string{e.Increase, e.Decrease, e.Restore, e.Sum, e.Starts} {
 		if v != "" {
 			stated++
 		}
 	}
 	switch {
 	case stated != 1:
-		return fmt.Errorf("an effect states exactly one of increase, decrease, restore or sum")
+		return fmt.Errorf("an effect states exactly one of increase, decrease, restore, sum or starts")
 	case (e.Sum == "") != (e.Times == ""):
 		return fmt.Errorf("sum and times go together: {sum: <list>.<qty>, times: <price field>}")
 	case e.Of != "" && e.Increase == "" && e.Decrease == "":
@@ -134,7 +137,7 @@ func (e *Effect) String() string {
 		return e.Is
 	}
 	parts := []string{}
-	for _, kv := range [][2]string{{"increase", e.Increase}, {"decrease", e.Decrease}, {"of", e.Of}, {"restore", e.Restore}, {"sum", e.Sum}, {"times", e.Times}, {"on", e.On}} {
+	for _, kv := range [][2]string{{"increase", e.Increase}, {"decrease", e.Decrease}, {"of", e.Of}, {"restore", e.Restore}, {"sum", e.Sum}, {"times", e.Times}, {"on", e.On}, {"starts", e.Starts}} {
 		if kv[1] != "" {
 			parts = append(parts, kv[0]+": "+kv[1])
 		}
@@ -449,6 +452,18 @@ func resolveEffects(rpc string, c *RPCContract, lib *Library, cat *catalog.Catal
 				continue
 			}
 			s.form = EffectZero
+		case e.Starts != "":
+			if numericAt(m, k) == "" && readBackNumber(lib, cat, m.FullName, k) == "" {
+				fail("starts: %q is not a number this rpc or a read of what it makes answers%s", k, suggest(k, answeredNumbers(m)))
+				continue
+			}
+			if n, err := strconv.ParseInt(e.Starts, 10, 64); err != nil || n < 0 {
+				if f := fieldByName(in, e.Starts); f == nil || f.Repeated || !chain.IsNumericKind(f.Kind) {
+					fail("starts: %q is not a number of the request%s, nor a whole number", e.Starts, suggest(e.Starts, numericNames(in)))
+					continue
+				}
+			}
+			s.form = "starts"
 		case e.Is == EffectNone || e.Restore != "":
 			if !numericInCatalog(cat, k) {
 				fail("%q is a number no rpc answers with%s", k, suggest(k, catalogNumbers(cat)))

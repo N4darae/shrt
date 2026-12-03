@@ -332,6 +332,8 @@ has no term. Fill in this order; each step pays for the next:
    `{balance: {decrease: amount, on: RegisterPatient}}` (on a record reached up the `from:` wiring;
    the amount may be another call's request number, `CreateDoctor->visit_fee_cents`),
    `{balance: none}` (leaves it alone), `{balance: zero}` (a create starts it at 0),
+   `{remaining_capacity: {starts: capacity}}` (a create starts it at a number it sent),
+   `{remaining_capacity: {decrease: 1}}` (a whole number instead of a field),
    `{total_minor: {sum: lines.qty, times: unit_price}}`, `{lines: per_item}` (each line applied or
    refused alone; on a list of ids, `plan` sends an unknown id between two records of its own).
 6. **`exports`, `terminal`, `soft_signals`**: what the response is for. `terminal` records a dead

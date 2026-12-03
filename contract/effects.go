@@ -848,12 +848,16 @@ func (p *Plan) effectPass(lib *Library, r *effectRules, apply bool) (map[string]
 		md.at = st
 		if s := r.byEntity[rpc]; s != nil && out == outcomeSuccess {
 			md.stockOf[st.ID] = s
-			md.level[st.ID], md.known[st.ID] = 0, p.startsEmpty(lib, rpc, s)
+			md.level[st.ID], md.known[st.ID] = p.startLevel(lib, rpc, s, st)
 			if md.known[st.ID] && p.isTargetStep(st.ID) {
 				md.dirty[st.ID] = true
 				if m, err := p.cat.Lookup(st.Call); err == nil {
-					if carrier := carrierHolding(m, s.moved); carrier != "" && md.set(st, carrier+"."+s.moved, 0) {
-						mark("zero", st.ID)
+					if carrier := carrierHolding(m, s.moved); carrier != "" && md.set(st, carrier+"."+s.moved, md.level[st.ID]) {
+						if md.level[st.ID] == 0 {
+							mark("zero", st.ID)
+						} else {
+							mark("starts", st.ID)
+						}
 					}
 				}
 			}
@@ -1111,6 +1115,20 @@ func (md *effectModel) unsettle(o *modelOrder) {
 	}
 }
 
+func (p *Plan) startLevel(lib *Library, rpc string, s *stockRule, st *chain.Step) (int64, bool) {
+	if c, ok := lib.Get(rpc); ok && c.Effects[s.moved] != nil && c.Effects[s.moved].Starts != "" {
+		from := c.Effects[s.moved].Starts
+		if n, err := strconv.ParseInt(from, 10, 64); err == nil {
+			return n, true
+		}
+		if key, ok := namecase.LookupKey(st.Body, from); ok {
+			return numericValue(st.Body[key])
+		}
+		return 0, false
+	}
+	return 0, p.startsEmpty(lib, rpc, s)
+}
+
 func (p *Plan) startsEmpty(lib *Library, rpc string, s *stockRule) bool {
 	c, ok := lib.Get(rpc)
 	if !ok {
@@ -1349,6 +1367,12 @@ func (p *Plan) noteEffects(r *effectRules, asserted map[string][]string, silent 
 		if s := r.byEntity[canonicalCall(p.cat, st.Call)]; s != nil {
 			p.note("step %s: its contract says it starts with none (%q), so it asserts %s 0, and so does the read of it right after", id,
 				p.statedQuote(st, EffectZero, startsAtZero), s.moved)
+		}
+	}
+	for _, id := range asserted["starts"] {
+		st := p.stepByID(id)
+		if s := r.byEntity[canonicalCall(p.cat, st.Call)]; s != nil {
+			p.note("step %s: its contract says %s starts at what it sent, so it asserts that, and so does the read of it right after", id, s.moved)
 		}
 	}
 	for _, id := range asserted["untouched"] {
