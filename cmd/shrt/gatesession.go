@@ -25,7 +25,7 @@ type gateEarly struct {
 	age, stated time.Duration
 }
 
-var sessionHoldCap = 30 * time.Second
+var sessionHoldCap = 10 * time.Second
 
 func sessionReads(e *env, rec *runner.Record) map[string]gateRead {
 	if e == nil || e.cat == nil || rec == nil || rec.DryRun {

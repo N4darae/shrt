@@ -120,7 +120,7 @@ parent's says `(+N slice(s) fail the same: ...)`. Then one line per suspect rpc 
 knock-on counts. How a suspect is chosen: `PLAYBOOK.md` §8.
 
 A token refused early once makes the gate hold a
-fresh one (at most 30s) and re-send a read: refused twice is a `FINDING` that sessions end early
+fresh one (at most 10s) and re-send a read: refused twice is a `FINDING` that sessions end early
 (`-no-session-check` skips it). `shrt gate <chain>...` gates a subset, without the ratchet. With no
 overlay, or an rpc whose contract no chain calls, it ends with one `coverage:` line.
 

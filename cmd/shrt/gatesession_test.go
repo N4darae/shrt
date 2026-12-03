@@ -140,10 +140,10 @@ func TestTheGateEndsWithOneCoverageLineWhenNoContractPlansTheSuite(t *testing.T)
 	}
 }
 
-func TestTheSessionHoldIsCappedAtThirtySecondsAndItsHalfAtFifteen(t *testing.T) {
+func TestTheSessionHoldIsCappedAtTenSecondsAndItsHalfAtFive(t *testing.T) {
 	hold := sessionHold(gateEarly{age: 79 * time.Second, stated: time.Hour})
-	if hold != 30*time.Second || hold/2 != 15*time.Second {
-		t.Fatalf("a routine restart must not cost a gate more than 30s and 15s of holding, got %s", hold)
+	if hold != 10*time.Second || hold/2 != 5*time.Second {
+		t.Fatalf("a routine restart must not cost a gate more than 10s and 5s of holding, and 10s still catches a lifetime read in the wrong unit (3600ms for 3600s), got %s", hold)
 	}
 	if got := sessionHold(gateEarly{age: 2 * time.Second}); got != 3*time.Second {
 		t.Fatalf("a young refusal is held a second past its age, got %s", got)
