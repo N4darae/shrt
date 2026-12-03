@@ -158,8 +158,8 @@ not delete a probe that fails, pin a real defect with `kept_red`, §9):
 - a failure whose `when:` names a state, probed from that state (a write that answers only an id
   is read back by it); a level refused at 0 (`the slot's remaining_capacity is 0`), used up from
   the least value its creating field allows and called once more; a not-found failure, probed with
-  an id nothing created; `invalid_argument` clauses in `when:` (empty, zero, negative, missing `@`)
-  turned into malformed requests;
+  an id nothing created; `invalid_argument` clauses in `when:` (empty, zero, negative, missing `@`,
+  a list with `more than 50 ids` or `fewer than 2 items`) turned into malformed requests;
 - with auth configured: each target without a token and with `auth: invalid` (not a call in
   `auth.skip_calls`); a role-gated rpc as each profile not holding the role; an rpc every role may
   call, repeated as each profile and compared; `a patient reads another patient's invoice`,

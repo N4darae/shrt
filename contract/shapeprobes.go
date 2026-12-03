@@ -3,6 +3,7 @@ package contract
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/N4darae/shrt/catalog"
@@ -19,6 +20,9 @@ var (
 	shapeAt        = regexp.MustCompile(`(?i)@|\bat[- ]?(?:sign|symbol|character|char|mark)\b`)
 	invalidArgCode = "invalid_argument"
 	invalidReason  = regexp.MustCompile(`^(?:Invalid(?:Argument|Request|Input)|ValidationFailed|BadRequest)$`)
+	countAbove     = regexp.MustCompile(`(?i)\b(?:more|greater|longer)\s+than\s+(\d+)|\b(?:exceeds?|over|above)\s+(\d+)`)
+	countBelow     = regexp.MustCompile(`(?i)\b(?:fewer|less|shorter)\s+than\s+(\d+)|\b(?:under|below)\s+(\d+)`)
+	countUnit      = regexp.MustCompile(`(?i)^\s*(?:ids|items|entries|elements|values|records|lines|of them)\b`)
 )
 
 func malformedFailure(f Failure) bool {
@@ -105,7 +109,7 @@ func (p *Plan) probeShapes(lib *Library, isTarget func(*chain.Step) bool) {
 	}
 }
 
-const shapeWording = "empty, missing, blank, whitespace, zero, negative, an at sign"
+const shapeWording = "empty, missing, blank, whitespace, zero, negative, an at sign, more or fewer than N items"
 
 func shapeCases(body map[string]any, fields []*catalog.Field, f Failure) ([]shapeCase, []string) {
 	out := []shapeCase{}
@@ -201,6 +205,22 @@ func shapeTarget(body map[string]any, fields []*catalog.Field, field string) (st
 func shapeValue(clause string, fd *catalog.Field, cur any) (string, any, bool) {
 	switch {
 	case fd.Repeated:
+		list, _ := cur.([]any)
+		if n, ok := statedCount(countAbove, clause, fd); ok {
+			if len(list) == 0 {
+				return "", nil, false
+			}
+			return "too_many", repeatList(list, n+1), true
+		}
+		if n, ok := statedCount(countBelow, clause, fd); ok {
+			switch {
+			case n <= 1:
+				return "empty", []any{}, true
+			case len(list) == 0:
+				return "", nil, false
+			}
+			return "too_few", repeatList(list, n-1), true
+		}
 		if shapeEmpty.MatchString(clause) {
 			return "empty", []any{}, true
 		}
@@ -227,6 +247,34 @@ func shapeValue(clause string, fd *catalog.Field, cur any) (string, any, bool) {
 	return "", nil, false
 }
 
+func statedCount(re *regexp.Regexp, clause string, fd *catalog.Field) (int, bool) {
+	for _, at := range re.FindAllStringSubmatchIndex(clause, -1) {
+		for i := 2; i < len(at); i += 2 {
+			if at[i] < 0 {
+				continue
+			}
+			n, err := strconv.Atoi(clause[at[i]:at[i+1]])
+			if err != nil {
+				break
+			}
+			rest := clause[at[1]:]
+			if chain.IsNumericKind(fd.Kind) && !countUnit.MatchString(rest) && !fieldWord(fd.Name).MatchString(strings.Fields(rest + " -")[0]) {
+				break
+			}
+			return n, true
+		}
+	}
+	return 0, false
+}
+
+func repeatList(list []any, n int) []any {
+	out := make([]any, n)
+	for i := range out {
+		out[i] = cloneBody(list[i%len(list)])
+	}
+	return out
+}
+
 func (p *Plan) addShapeProbes(lib *Library, st *chain.Step, m *catalog.Method, c *RPCContract, f Failure, cases []shapeCase) {
 	expect := refusalFor(m, f)
 	ids := []string{}
@@ -238,7 +286,7 @@ func (p *Plan) addShapeProbes(lib *Library, st *chain.Step, m *catalog.Method, c
 		}
 		setBodyPath(probe.Body, sc.path, sc.value)
 		probe.Expect = append([]chain.Expectation{}, expect...)
-		probe.Description = fmt.Sprintf("%s %s: a malformed request, answered %s before any business rule runs.", sc.path, shapeWords(sc.kind), f.Label())
+		probe.Description = fmt.Sprintf("%s %s: a malformed request, answered %s before any business rule runs.", sc.path, shapeWords(sc), f.Label())
 		p.addShape(lib, st, probe)
 		ids = append(ids, probe.ID)
 	}
@@ -255,8 +303,11 @@ func (p *Plan) addShape(lib *Library, st *chain.Step, probe *chain.Step) {
 	p.Chain.Steps = append(p.Chain.Steps, p.guardUnchanged(lib, []*chain.Step{probe}, probe.ID)...)
 }
 
-func shapeWords(kind string) string {
-	switch kind {
+func shapeWords(sc shapeCase) string {
+	switch sc.kind {
+	case "too_many", "too_few":
+		list, _ := sc.value.([]any)
+		return fmt.Sprintf("holding %d %s", len(list), pluralVerb(len(list), "item", "items"))
 	case "empty":
 		return "empty"
 	case "blank":
@@ -268,7 +319,7 @@ func shapeWords(kind string) string {
 	case "no_at":
 		return "without an @"
 	}
-	return kind
+	return sc.kind
 }
 
 func boundedNumber(fields []*catalog.Field, f Failure) bool {

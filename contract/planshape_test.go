@@ -89,3 +89,60 @@ func TestPlanNotesAnRpcWhoseContractDeclaresNoValidation(t *testing.T) {
 		t.Fatalf("the plan says it planned no malformed request: %s", notes)
 	}
 }
+
+func shopDemoPlanReworded(t *testing.T, file, from, to string, targets ...string) (*contract.Plan, string) {
+	t.Helper()
+	cat, _ := shopDemo(t)
+	dir := t.TempDir()
+	src := filepath.Join("testdata", "shopdemo", "contracts")
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		raw, err := os.ReadFile(filepath.Join(src, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(raw)
+		if e.Name() == file {
+			if !strings.Contains(text, from) {
+				t.Fatalf("%s has no %q", file, from)
+			}
+			text = strings.Replace(text, from, to, 1)
+		}
+		if err := os.WriteFile(filepath.Join(dir, e.Name()), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lib, broken, err := contract.LoadLibraryIn(dir, cat)
+	if err != nil || len(broken) > 0 {
+		t.Fatalf("load: %v %v", err, broken)
+	}
+	p, err := contract.BuildPlanFor(targets, lib, cat, "c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p, strings.Join(p.Notes, "\n")
+}
+
+func TestPlanSendsAListLongerThanTheContractAllows(t *testing.T) {
+	p, notes := shopDemoPlanReworded(t, "catalog.yaml", "when: lines is empty\n", "when: lines is empty or has more than 3 lines\n", "AddStockBatch")
+	st := planStep(t, p, "add_stock_batch_lines_too_many")
+	wantTransportRefusal(t, st)
+	if n := len(st.Body["lines"].([]any)); n != 4 {
+		t.Fatalf("more than 3 lines is refused, so the probe sends 4, got %d", n)
+	}
+	if strings.Contains(notes, "names no field and value") {
+		t.Fatalf("the count is a case the plan builds:\n%s", notes)
+	}
+}
+
+func TestPlanSendsAListShorterThanTheContractAllows(t *testing.T) {
+	p, _ := shopDemoPlanReworded(t, "catalog.yaml", "when: lines is empty\n", "when: lines has fewer than 3 lines\n", "AddStockBatch")
+	st := planStep(t, p, "add_stock_batch_lines_too_few")
+	wantTransportRefusal(t, st)
+	if n := len(st.Body["lines"].([]any)); n != 2 {
+		t.Fatalf("fewer than 3 lines is refused, so the probe sends 2, got %d", n)
+	}
+}
