@@ -587,9 +587,20 @@ func stepRefIn(v any) string {
 	return src
 }
 
+func (p *Plan) ancestorThrough(st *chain.Step, field, rpc string) string {
+	if key, ok := namecase.LookupKey(st.Body, field); ok {
+		return p.ancestorFrom(referencedSteps(st.Body[key]), rpc)
+	}
+	return p.ancestorOf(st, rpc)
+}
+
 func (p *Plan) ancestorOf(st *chain.Step, rpc string) string {
+	return p.ancestorFrom(referencedSteps(st.Body), rpc)
+}
+
+func (p *Plan) ancestorFrom(start []string, rpc string) string {
 	seen := map[string]bool{}
-	queue := referencedSteps(st.Body)
+	queue := start
 	for len(queue) > 0 {
 		id := queue[0]
 		queue = queue[1:]
@@ -845,7 +856,7 @@ func (p *Plan) effectPass(lib *Library, r *effectRules, apply bool) (map[string]
 		handled := false
 		for _, s := range r.on[rpc] {
 			handled = true
-			e := p.ancestorOf(st, s.entityRPC)
+			e := p.ancestorThrough(st, s.idField, s.entityRPC)
 			if md.stockOf[e] == nil {
 				continue
 			}
