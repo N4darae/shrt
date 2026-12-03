@@ -35,6 +35,7 @@ type stockRule struct {
 	sign      int64
 	words     []string
 	qtyRef    *Ref
+	qtyLit    *int64
 	through   bool
 }
 
@@ -102,7 +103,7 @@ func (r *effectRules) register(s *stockRule) {
 }
 
 func (p *Plan) statedStock(lib *Library, rpc string, sp *effectSpec) *stockRule {
-	s := &stockRule{rpc: rpc, sentence: sp.text, entityRPC: sp.entity, idPath: sp.idPath, idField: sp.idField, qtyField: sp.qty,
+	s := &stockRule{rpc: rpc, sentence: sp.text, entityRPC: sp.entity, idPath: sp.idPath, idField: sp.idField, qtyField: sp.qty, qtyLit: sp.qtyLit,
 		moved: sp.field, sign: sp.sign, words: contentWords(strings.Join(namecase.Words(sp.field), " "), nil)}
 	if m, err := p.cat.Lookup(rpc); err == nil {
 		s.at = numericAt(m, sp.field)
@@ -587,6 +588,13 @@ func stepRefIn(v any) string {
 	return src
 }
 
+func (s *stockRule) amount(st *chain.Step) (int64, bool) {
+	if s.qtyLit != nil {
+		return *s.qtyLit, true
+	}
+	return numericValue(st.Body[s.qtyField])
+}
+
 func (p *Plan) ancestorThrough(st *chain.Step, field, rpc string) string {
 	if key, ok := namecase.LookupKey(st.Body, field); ok {
 		return p.ancestorFrom(referencedSteps(st.Body[key]), rpc)
@@ -860,7 +868,7 @@ func (p *Plan) effectPass(lib *Library, r *effectRules, apply bool) (map[string]
 			if md.stockOf[e] == nil {
 				continue
 			}
-			q, lit := numericValue(st.Body[s.qtyField])
+			q, lit := s.amount(st)
 			if s.qtyRef != nil {
 				q, lit = 0, false
 				if src := p.stepByID(p.ancestorOf(st, s.qtyRef.RPC)); src != nil {
@@ -880,7 +888,7 @@ func (p *Plan) effectPass(lib *Library, r *effectRules, apply bool) (map[string]
 		if s := r.increase[rpc]; s != nil {
 			handled = true
 			if e := stepRefIn(st.Body[s.idField]); md.stockOf[e] != nil {
-				q, lit := numericValue(st.Body[s.qtyField])
+				q, lit := s.amount(st)
 				p.moveStock(md, e, s.sign*q, lit && out == outcomeSuccess)
 				if s.at != "" && md.known[e] && md.set(st, s.at, md.level[e]) {
 					mark("increase", st.ID)
@@ -1356,7 +1364,11 @@ func (p *Plan) noteEffects(r *effectRules, asserted map[string][]string, silent 
 	r = r.onlyCalled(called)
 	for _, rpc := range sortedRuleKeys(r.increase) {
 		s := r.increase[rpc]
-		said = append(said, fmt.Sprintf("%s after %s is the level before %s %s (%q)", s.moved, shortRPC(rpc), plusMinus(s.sign), s.qtyField, s.sentence))
+		by := s.qtyField
+		if s.qtyLit != nil {
+			by = strconv.FormatInt(*s.qtyLit, 10)
+		}
+		said = append(said, fmt.Sprintf("%s after %s is the level before %s %s (%q)", s.moved, shortRPC(rpc), plusMinus(s.sign), by, s.sentence))
 	}
 	for _, rpc := range sortedRuleKeys(r.batch) {
 		b := r.batch[rpc]

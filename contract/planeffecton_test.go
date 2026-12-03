@@ -80,3 +80,39 @@ func TestContractLintNamesTheOnARecordReachedUpTheWiringNeeds(t *testing.T) {
 	}
 	t.Fatal("another call's number without on: is refused")
 }
+
+func TestAnEffectMayMoveALevelByAWholeNumber(t *testing.T) {
+	path, ok := chain.EnvelopePath(), chain.EnvelopeOK()
+	contract.ApplyConventions(nil, "result.code", "SUCCESS")
+	t.Cleanup(func() { contract.ApplyConventions(nil, path, ok) })
+	overlay := strings.Replace(flatRestoreOverlay, `        exports:
+            slot_id: the slot opened`, `        effects:
+            held: zero
+        exports:
+            slot_id: the slot opened`, 1)
+	overlay = strings.Replace(overlay, `        exports:
+            booking_id: the booking made`, `        effects:
+            held: {increase: 1}
+        exports:
+            booking_id: the booking made`, 1)
+	lib := libraryFrom(t, overlay)
+	for _, is := range contract.LintAll(lib, catalogtest.Flat(), nil) {
+		if strings.Contains(is.Field, "effects") {
+			t.Fatalf("a booking holds one place, so increase: 1 is a valid effect: %+v", is)
+		}
+	}
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/Book", lib, catalogtest.Flat(), "book")
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, found := p.Chain.Step("get_slot_after_book")
+	if !found {
+		t.Fatalf("book moves held, so the slot is read after it:\n%s", strings.Join(p.Notes, "\n"))
+	}
+	for _, e := range after.Expect {
+		if e.Path == "slot.held" && fmt.Sprint(e.Equals) == "1" {
+			return
+		}
+	}
+	t.Fatalf("held starts at 0 and book adds 1: %+v", after.Expect)
+}

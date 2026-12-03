@@ -3,6 +3,7 @@ package contract
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/N4darae/shrt/catalog"
@@ -208,6 +209,7 @@ type effectSpec struct {
 	price   string
 	text    string
 	qtyRef  *Ref
+	qtyLit  *int64
 }
 
 func readBackNumber(lib *Library, cat *catalog.Catalog, rpc, field string) string {
@@ -513,8 +515,10 @@ func resolveEffects(rpc string, c *RPCContract, lib *Library, cat *catalog.Catal
 					}
 					ref.RPC = qm.FullName
 					s.qtyRef = &ref
+				} else if n, err := strconv.ParseInt(path, 10, 64); err == nil && n > 0 {
+					s.qtyLit = &n
 				} else if f := fieldByName(in, path); f == nil || f.Repeated || !chain.IsNumericKind(f.Kind) {
-					fail("%q is not a number of the request%s", path, suggest(path, numericNames(in)))
+					fail("%q is not a number of the request%s, nor a whole number such as 1", path, suggest(path, numericNames(in)))
 					continue
 				} else {
 					s.qty = f.Name
@@ -571,10 +575,14 @@ func resolveEffects(rpc string, c *RPCContract, lib *Library, cat *catalog.Catal
 				fail("%q is another call's number, which only an effect with on: takes%s", path, hint)
 				continue
 			}
-			f := fieldByName(in, path)
-			if f == nil || f.Repeated || !chain.IsNumericKind(f.Kind) {
-				fail("%q is not a number of the request%s", path, suggest(path, numericNames(in)))
+			qtyName := ""
+			if n, err := strconv.ParseInt(path, 10, 64); err == nil && n > 0 {
+				s.qtyLit = &n
+			} else if f := fieldByName(in, path); f == nil || f.Repeated || !chain.IsNumericKind(f.Kind) {
+				fail("%q is not a number of the request%s, nor a whole number such as 1", path, suggest(path, numericNames(in)))
 				continue
+			} else {
+				qtyName = f.Name
 			}
 			for _, name := range sortedFieldNames(c.Fields) {
 				if strings.Contains(name, ".") {
@@ -601,7 +609,7 @@ func resolveEffects(rpc string, c *RPCContract, lib *Library, cat *catalog.Catal
 				fail("no request field is wired with from: to a record that answers %s", k)
 				continue
 			}
-			s.form, s.qty = "increase", f.Name
+			s.form, s.qty = "increase", qtyName
 		}
 		specs = append(specs, s)
 	}
