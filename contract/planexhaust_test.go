@@ -144,3 +144,25 @@ func TestTheMinimumProbeTakesTheStrictestStatedMinimum(t *testing.T) {
 		t.Fatalf("the note says at least 5 and BAD_CAPACITY refuses only zero or below, so the accepted minimum is 5, not 1: %v", st)
 	}
 }
+
+func TestABoundOnANumberIsNoMalformedRequestTheShapePassMisses(t *testing.T) {
+	overlay := strings.Replace(flatSlotsOverlay, `        exports:
+            slot_id: the slot opened`, `        failures:
+            - reason: INVALID_ARGUMENT
+              field: capacity
+              when: capacity is less than 1 or more than 20
+        exports:
+            slot_id: the slot opened`, 1)
+	p, err := contract.BuildPlan("shrt.flat.v1.ScheduleService/OpenSlot", libraryFrom(t, overlay), catalogtest.Flat(), "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range p.GapNotes() {
+		if strings.Contains(g, "names no field and value the plan can build") {
+			t.Fatalf("the boundary probes send capacity 0 and 21 for this failure, so no gap may say nothing sends it: %s", g)
+		}
+	}
+	if _, ok := p.Chain.Step("open_slot_capacity_above_max"); !ok {
+		t.Fatal("the failure's bound is probed")
+	}
+}

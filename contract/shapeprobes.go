@@ -60,6 +60,9 @@ func (p *Plan) probeShapes(lib *Library, isTarget func(*chain.Step) bool) {
 				covered[namecase.Fold(stripIndexes(f.Field))] = true
 			}
 			cases, unread := shapeCases(st.Body, fields, f)
+			if len(cases) == 0 && boundedNumber(fields, f) {
+				continue
+			}
 			if len(cases) == 0 {
 				p.gap("step %s: %s's when: names no field and value the plan can build, so no malformed request was "+
 					"planned for it: write one, or reword it (%s)", st.ID, f.Label(), shapeWording)
@@ -266,4 +269,16 @@ func shapeWords(kind string) string {
 		return "without an @"
 	}
 	return kind
+}
+
+func boundedNumber(fields []*catalog.Field, f Failure) bool {
+	if f.Field == "" {
+		return false
+	}
+	fd, ok := catalog.FieldAt(fields, chain.SplitPath(f.Field))
+	if !ok || fd.Repeated || !chain.IsNumericKind(fd.Kind) {
+		return false
+	}
+	_, low := parseMinimum(f.When)
+	return low || aboveN.MatchString(f.When)
 }
